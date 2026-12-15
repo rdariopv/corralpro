@@ -1,0 +1,6 @@
+@CorralPro.Api_HostAddress = http://localhost:5110
+
+GET {{CorralPro.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="CorralPro.Api/CorralPro.Api.csproj" />
+  <Project Path="CorralPro.Application/CorralPro.Application.csproj" />
+  <Project Path="CorralPro.Domain/CorralPro.Domain.csproj" />
+  <Project Path="CorralPro.Infrastructure/CorralPro.Infrastructure.csproj" />
+  <Project Path="CorralPro.Tests/CorralPro.Tests.csproj" />
+</Solution>

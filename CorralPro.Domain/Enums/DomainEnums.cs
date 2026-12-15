@@ -1,0 +1,110 @@
+namespace CorralPro.Domain.Enums;
+
+public enum SubscriptionStatus
+{
+    Trial,
+    Active,
+    Expired,
+    Suspended
+}
+
+public enum UserRole
+{
+    Owner,
+    Manager,
+    Milker,
+    Veterinarian,
+    Auditor
+}
+
+public enum PaddockStatus
+{
+    Resting,
+    Occupied,
+    Renovating
+}
+
+public enum AnimalSex
+{
+    F,
+    M
+}
+
+public enum AnimalStage
+{
+    Calf,
+    Heifer,
+    MilkingCow,
+    DryCow,
+    Bull
+}
+
+public enum AnimalStatus
+{
+    Active,
+    Sold,
+    Dead,
+    Culled
+}
+
+public enum MovementType
+{
+    Entry,
+    Exit
+}
+
+public enum MilkingShift
+{
+    AM,
+    PM,
+    Third
+}
+
+public enum CaptureMethod
+{
+    Voice,
+    OcrPhoto,
+    Manual
+}
+
+public enum KardexEventType
+{
+    Weight,
+    Vaccine,
+    Treatment,
+    Calving,
+    DryOff,
+    Sale,
+    Death,
+    Note
+}
+
+public enum AuditType
+{
+    MilkingHygiene,
+    BpgCompliance,
+    PastureQuality,
+    Biosecurity
+}
+
+public enum AuditStatus
+{
+    Draft,
+    Submitted,
+    Approved
+}
+
+public enum PaymentStatus
+{
+    Pending,
+    Approved,
+    Rejected,
+    Expired
+}
+
+public enum IntegrationEventStatus
+{
+    Pending,
+    Published,
+    Failed
+}
