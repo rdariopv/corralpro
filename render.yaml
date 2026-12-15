@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: corralpro-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./CorralPro.Api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: DATABASE_URL
+        sync: false # Pega tu URI de Neon de forma secreta en Render Dashboard -> Environment
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_ISSUER
+        value: CorralPro.Api
+      - key: JWT_AUDIENCE
+        value: CorralPro.Clients
+      - key: CORS_ALLOWED_ORIGINS
+        value: http://localhost:4200
+      - key: ENABLE_SWAGGER
+        value: "false"
