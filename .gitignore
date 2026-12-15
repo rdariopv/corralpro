@@ -1,4 +1,9 @@
-
 .vs/
 bin/
 obj/
+publish/
+TestResults/
+.env
+.env.*
+secrets.json
+*.user
