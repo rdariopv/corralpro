@@ -4,6 +4,15 @@ namespace CorralPro.Application.DTOs;
 
 public sealed record DashboardAlertDto(string Type, string AnimalEarTag, string Message);
 
+public sealed record WorkerTrackingDto(
+    Guid WorkerId,
+    string FullName,
+    string Role,
+    int MilkingCount,
+    decimal LitersMilked,
+    int EventsRecordedCount,
+    int MovementsCount);
+
 public sealed record DashboardSummaryDto(
     FarmBrandingDto Farm,
     int TrialDaysRemaining,
@@ -15,7 +24,8 @@ public sealed record DashboardSummaryDto(
     int PaddocksReadyCount,
     int PaddocksOccupiedCount,
     decimal RecentAuditsAverageScore,
-    IReadOnlyList<DashboardAlertDto> Alerts);
+    IReadOnlyList<DashboardAlertDto> Alerts,
+    IReadOnlyList<WorkerTrackingDto>? WorkerTrackings = null);
 
 public sealed record CreateAnimalRequest(
     string EarTag,

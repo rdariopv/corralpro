@@ -8,10 +8,12 @@ using CorralPro.Application.Interfaces;
 using CorralPro.Application.Mappings;
 using CorralPro.Application.Validators;
 using CorralPro.Infrastructure;
+using CorralPro.Infrastructure.Persistence;
 using FluentValidation;
 using Mapster;
 using MapsterMapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
@@ -119,6 +121,15 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<CorralDbContext>();
+    if (db.Database.IsRelational())
+    {
+        await db.Database.MigrateAsync();
+    }
+}
 
 app.UseCors("WebDashboard");
 app.UseMiddleware<ApiExceptionMiddleware>();

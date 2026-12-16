@@ -263,6 +263,7 @@ public sealed class CoreApiPhase2Tests
         await using var db = CreateDbContext(dbName, tenant);
         var today = DateTime.UtcNow.Date.AddHours(6);
         db.Farms.Add(new Farm { Id = farmId, Name = "Finca Kardex", Nickname = "Kardex", OwnerName = "Owner", TrialEndsAt = DateTime.UtcNow.AddDays(30) });
+        db.Users.Add(new User { Id = userId, FarmId = farmId, FullName = "Carlos Vaquero", Email = "carlos@finca.com", PasswordHash = "hash", Role = UserRole.Milker, IsActive = true });
         db.Animals.Add(new Animal { Id = animalId, FarmId = farmId, EarTag = "309", Sex = AnimalSex.F, CostCenterCode = "CC-DAIRY" });
         db.MilkingRecords.Add(new MilkingRecord { FarmId = farmId, AnimalId = animalId, RecordedByUserId = userId, SessionShift = MilkingShift.AM, MilkedAt = today.AddDays(-2), Liters = 20m, CaptureMethod = CaptureMethod.Manual });
         db.MilkingRecords.Add(new MilkingRecord { FarmId = farmId, AnimalId = animalId, RecordedByUserId = userId, SessionShift = MilkingShift.AM, MilkedAt = today, Liters = 10m, CaptureMethod = CaptureMethod.OcrPhoto });
@@ -277,6 +278,9 @@ public sealed class CoreApiPhase2Tests
             new EfRepository<Paddock>(db),
             new EfRepository<MilkingRecord>(db),
             new EfRepository<FarmAudit>(db),
+            new EfRepository<User>(db),
+            new EfRepository<FarmEvent>(db),
+            new EfRepository<PaddockMovement>(db),
             CreateMapper());
 
         var summary = await dashboard.GetSummaryAsync(DateOnly.FromDateTime(today));
@@ -284,6 +288,10 @@ public sealed class CoreApiPhase2Tests
         Assert.Single(summary.Alerts);
         Assert.Equal("LowMilkDrop", summary.Alerts[0].Type);
         Assert.Equal("309", summary.Alerts[0].AnimalEarTag);
+        Assert.NotNull(summary.WorkerTrackings);
+        Assert.Single(summary.WorkerTrackings);
+        Assert.Equal("Carlos Vaquero", summary.WorkerTrackings[0].FullName);
+        Assert.Equal(10m, summary.WorkerTrackings[0].LitersMilked);
 
         var animalsService = new AnimalsService(
             tenant,

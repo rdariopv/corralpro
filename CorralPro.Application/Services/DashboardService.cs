@@ -19,6 +19,9 @@ public sealed class DashboardService(
     IRepository<Paddock> paddockRepository,
     IRepository<MilkingRecord> milkingRepository,
     IRepository<FarmAudit> auditRepository,
+    IRepository<User> userRepository,
+    IRepository<FarmEvent> farmEventRepository,
+    IRepository<PaddockMovement> movementRepository,
     IMapper mapper) : IDashboardService
 {
     public async Task<DashboardSummaryDto> GetSummaryAsync(DateOnly? date, CancellationToken cancellationToken = default)
@@ -40,6 +43,11 @@ public sealed class DashboardService(
             m => m.MilkedAt >= weekStart && m.MilkedAt < dayEnd, cancellationToken);
         var recentAudits = await auditRepository.ListAsync(
             a => a.AuditedAt >= dayStart.AddDays(-30), cancellationToken);
+        var users = await userRepository.ListAsync(u => u.IsActive, cancellationToken);
+        var todayEvents = await farmEventRepository.ListAsync(
+            e => e.RecordedAt >= dayStart && e.RecordedAt < dayEnd, cancellationToken);
+        var todayMovements = await movementRepository.ListAsync(
+            m => m.MovedAt >= dayStart && m.MovedAt < dayEnd, cancellationToken);
 
         var todayMilkings = recentMilkings.Where(m => m.MilkedAt >= dayStart && m.MilkedAt < dayEnd).ToList();
         var todayLiters = todayMilkings.Sum(m => m.Liters);
@@ -47,6 +55,7 @@ public sealed class DashboardService(
         var avgLitersPerCow = milkingCowsCount > 0 ? Math.Round(todayLiters / milkingCowsCount, 2) : 0m;
 
         var alerts = ComputeMilkDropAlerts(animals, recentMilkings, todayMilkings, dayStart);
+        var workerTrackings = BuildWorkerTrackings(users, todayMilkings, todayEvents, todayMovements);
 
         var trialDaysRemaining = Math.Max(0, (int)Math.Ceiling((farm.TrialEndsAt - DateTime.UtcNow).TotalDays));
         var paddocksReadyCount = paddocks.Count(p => p.Status == PaddockStatus.Resting &&
@@ -65,7 +74,44 @@ public sealed class DashboardService(
             paddocksReadyCount,
             paddocksOccupiedCount,
             avgAuditScore,
-            alerts);
+            alerts,
+            workerTrackings);
+    }
+
+    private static List<WorkerTrackingDto> BuildWorkerTrackings(
+        IReadOnlyList<User> users,
+        IReadOnlyList<MilkingRecord> todayMilkings,
+        IReadOnlyList<FarmEvent> todayEvents,
+        IReadOnlyList<PaddockMovement> todayMovements)
+    {
+        var milkingsByUser = todayMilkings
+            .GroupBy(m => m.RecordedByUserId)
+            .ToDictionary(g => g.Key, g => (Count: g.Count(), Liters: g.Sum(x => x.Liters)));
+        var eventsByUser = todayEvents
+            .GroupBy(e => e.WorkerId)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var movementsByUser = todayMovements
+            .GroupBy(m => m.MovedByUserId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        return users
+            .Select(u =>
+            {
+                var milk = milkingsByUser.GetValueOrDefault(u.Id);
+                var evts = eventsByUser.GetValueOrDefault(u.Id);
+                var moves = movementsByUser.GetValueOrDefault(u.Id);
+                return new WorkerTrackingDto(
+                    u.Id,
+                    u.FullName,
+                    u.Role.ToString(),
+                    milk.Count,
+                    milk.Liters,
+                    evts,
+                    moves);
+            })
+            .OrderByDescending(w => w.LitersMilked)
+            .ThenBy(w => w.FullName)
+            .ToList();
     }
 
     private static List<DashboardAlertDto> ComputeMilkDropAlerts(
