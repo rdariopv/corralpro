@@ -72,10 +72,14 @@ builder.Services.AddCors(options =>
     options.AddPolicy("WebDashboard", policy =>
     {
         var envOrigins = builder.Configuration["CORS_ALLOWED_ORIGINS"];
-        var origins = !string.IsNullOrWhiteSpace(envOrigins)
+        var origins = (!string.IsNullOrWhiteSpace(envOrigins)
             ? envOrigins.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             : builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-              ?? ["http://localhost:4200"];
+              ?? ["http://localhost:4200"])
+            .Select(o => o.TrimEnd('/'))
+            .Where(o => !string.IsNullOrWhiteSpace(o))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
         policy.WithOrigins(origins)
             .AllowAnyHeader()
             .AllowAnyMethod();
@@ -116,6 +120,7 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+app.UseCors("WebDashboard");
 app.UseMiddleware<ApiExceptionMiddleware>();
 
 if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("ENABLE_SWAGGER"))
@@ -124,7 +129,6 @@ if (app.Environment.IsDevelopment() || builder.Configuration.GetValue<bool>("ENA
     app.UseSwaggerUI();
 }
 
-app.UseCors("WebDashboard");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

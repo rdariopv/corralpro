@@ -18,6 +18,6 @@ services:
       - key: JWT_AUDIENCE
         value: CorralPro.Clients
       - key: CORS_ALLOWED_ORIGINS
-        value: http://localhost:4200
+        value: https://corralpro-web.onrender.com,http://localhost:4200
       - key: ENABLE_SWAGGER
         value: "false"
