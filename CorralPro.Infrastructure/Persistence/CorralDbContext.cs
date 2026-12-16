@@ -21,6 +21,7 @@ public sealed class CorralDbContext(
     public DbSet<FarmAudit> FarmAudits => Set<FarmAudit>();
     public DbSet<SubscriptionPayment> SubscriptionPayments => Set<SubscriptionPayment>();
     public DbSet<IntegrationEvent> IntegrationEvents => Set<IntegrationEvent>();
+    public DbSet<FarmEvent> FarmEvents => Set<FarmEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -37,6 +38,7 @@ public sealed class CorralDbContext(
         ConfigureFarmAudits(modelBuilder);
         ConfigureSubscriptionPayments(modelBuilder);
         ConfigureIntegrationEvents(modelBuilder);
+        ConfigureFarmEvents(modelBuilder);
 
         ApplyGlobalTenantFilters(modelBuilder);
     }
@@ -171,6 +173,11 @@ public sealed class CorralDbContext(
             e.Property(x => x.BirthDate).HasColumnName("birth_date");
             e.Property(x => x.WeightKg).HasColumnName("weight_kg").HasPrecision(7, 2);
             e.Property(x => x.Stage).HasColumnName("stage").HasConversion<string>().HasMaxLength(30).IsRequired();
+            e.Property(x => x.ProductiveStatus).HasColumnName("productive_status").HasConversion<string>().HasMaxLength(20).HasDefaultValue(Domain.Enums.ProductiveStatus.MILKING).IsRequired();
+            e.Property(x => x.BatchCode).HasColumnName("batch_code").HasMaxLength(60);
+            e.Property(x => x.BirthCount).HasColumnName("birth_count").HasDefaultValue(0).IsRequired();
+            e.Property(x => x.LastBirthDate).HasColumnName("last_birth_date");
+            e.Property(x => x.IsActive).HasColumnName("is_active").HasDefaultValue(true).IsRequired();
             e.Property(x => x.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();
             e.Property(x => x.CostCenterCode).HasColumnName("cost_center_code").HasMaxLength(50).IsRequired();
             e.Property(x => x.PhotoUrl).HasColumnName("photo_url").HasMaxLength(500);
@@ -181,6 +188,7 @@ public sealed class CorralDbContext(
             e.HasIndex(x => new { x.FarmId, x.EarTag }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.FarmId, x.CurrentPaddockId });
             e.HasIndex(x => new { x.FarmId, x.UpdatedAt });
+            e.HasIndex(x => new { x.FarmId, x.BatchCode }).HasFilter("batch_code IS NOT NULL");
             e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Paddock>().WithMany().HasForeignKey(x => x.CurrentPaddockId).OnDelete(DeleteBehavior.SetNull);
         });
@@ -389,6 +397,38 @@ public sealed class CorralDbContext(
             e.HasIndex(x => new { x.Status, x.OccurredAt }).HasFilter("status = 'Pending'");
             e.HasIndex(x => new { x.FarmId, x.EventType, x.OccurredAt });
             e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureFarmEvents(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<FarmEvent>(e =>
+        {
+            e.ToTable("farm_events");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.FarmId).HasColumnName("farm_id").IsRequired();
+            e.Property(x => x.WorkerId).HasColumnName("worker_id").IsRequired();
+            e.Property(x => x.AnimalId).HasColumnName("animal_id");
+            e.Property(x => x.PaddockId).HasColumnName("paddock_id");
+            e.Property(x => x.EventCategory).HasColumnName("event_category").HasConversion<string>().HasMaxLength(30).IsRequired();
+            e.Property(x => x.Title).HasColumnName("title").HasMaxLength(160).IsRequired();
+            e.Property(x => x.Notes).HasColumnName("notes");
+            e.Property(x => x.CalfGender).HasColumnName("calf_gender").HasMaxLength(10);
+            e.Property(x => x.CalfTagNumber).HasColumnName("calf_tag_number").HasMaxLength(60);
+            e.Property(x => x.PhotoUrl).HasColumnName("photo_url").HasMaxLength(500);
+            e.Property(x => x.RecordedAt).HasColumnName("recorded_at").IsRequired();
+            e.Property(x => x.GpsLat).HasColumnName("gps_lat").HasPrecision(9, 6);
+            e.Property(x => x.GpsLng).HasColumnName("gps_lng").HasPrecision(9, 6);
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+
+            e.HasIndex(x => new { x.FarmId, x.RecordedAt });
+            e.HasIndex(x => new { x.FarmId, x.EventCategory, x.RecordedAt });
+            e.HasIndex(x => new { x.FarmId, x.AnimalId });
+            e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<User>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Animal>().WithMany().HasForeignKey(x => x.AnimalId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<Paddock>().WithMany().HasForeignKey(x => x.PaddockId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

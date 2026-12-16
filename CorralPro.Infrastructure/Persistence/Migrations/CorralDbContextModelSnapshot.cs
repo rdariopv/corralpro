@@ -29,6 +29,17 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("BatchCode")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("batch_code");
+
+                    b.Property<int>("BirthCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("birth_count");
+
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("date")
                         .HasColumnName("birth_date");
@@ -66,6 +77,16 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("farm_id");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<DateTime?>("LastBirthDate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_birth_date");
+
                     b.Property<string>("Name")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -75,6 +96,14 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("photo_url");
+
+                    b.Property<string>("ProductiveStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("MILKING")
+                        .HasColumnName("productive_status");
 
                     b.Property<string>("Sex")
                         .IsRequired()
@@ -106,6 +135,9 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CurrentPaddockId");
+
+                    b.HasIndex("FarmId", "BatchCode")
+                        .HasFilter("batch_code IS NOT NULL");
 
                     b.HasIndex("FarmId", "CurrentPaddockId");
 
@@ -366,6 +398,95 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                     b.HasIndex("FarmId", "Status");
 
                     b.ToTable("farm_audits", (string)null);
+                });
+
+            modelBuilder.Entity("CorralPro.Domain.Entities.FarmEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AnimalId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("animal_id");
+
+                    b.Property<string>("CalfGender")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("calf_gender");
+
+                    b.Property<string>("CalfTagNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("calf_tag_number");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("EventCategory")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("event_category");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<decimal?>("GpsLat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("gps_lat");
+
+                    b.Property<decimal?>("GpsLng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("gps_lng");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid?>("PaddockId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("paddock_id");
+
+                    b.Property<string>("PhotoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("photo_url");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("WorkerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("worker_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AnimalId");
+
+                    b.HasIndex("PaddockId");
+
+                    b.HasIndex("WorkerId");
+
+                    b.HasIndex("FarmId", "AnimalId");
+
+                    b.HasIndex("FarmId", "RecordedAt");
+
+                    b.HasIndex("FarmId", "EventCategory", "RecordedAt");
+
+                    b.ToTable("farm_events", (string)null);
                 });
 
             modelBuilder.Entity("CorralPro.Domain.Entities.FeedingRation", b =>
@@ -996,6 +1117,31 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("PaddockId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("CorralPro.Domain.Entities.FarmEvent", b =>
+                {
+                    b.HasOne("CorralPro.Domain.Entities.Animal", null)
+                        .WithMany()
+                        .HasForeignKey("AnimalId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CorralPro.Domain.Entities.Farm", null)
+                        .WithMany()
+                        .HasForeignKey("FarmId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CorralPro.Domain.Entities.Paddock", null)
+                        .WithMany()
+                        .HasForeignKey("PaddockId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CorralPro.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("CorralPro.Domain.Entities.FeedingRation", b =>

@@ -53,6 +53,11 @@ public class Animal : TenantSoftDeleteEntity
     public DateOnly? BirthDate { get; set; }
     public decimal? WeightKg { get; set; }
     public AnimalStage Stage { get; set; } = AnimalStage.MilkingCow;
+    public ProductiveStatus ProductiveStatus { get; set; } = ProductiveStatus.MILKING;
+    public string? BatchCode { get; set; }
+    public int BirthCount { get; set; }
+    public DateTime? LastBirthDate { get; set; }
+    public bool IsActive { get; set; } = true;
     public AnimalStatus Status { get; set; } = AnimalStatus.Active;
     public string CostCenterCode { get; set; } = "HERD";
     public string? PhotoUrl { get; set; }
@@ -174,4 +179,21 @@ public class IntegrationEvent : BaseEntity, ITenantEntity
     public string? LastError { get; set; }
     public DateTime OccurredAt { get; set; } = DateTime.UtcNow;
     public DateTime? PublishedAt { get; set; }
+}
+
+public class FarmEvent : BaseEntity, ITenantEntity
+{
+    public Guid FarmId { get; set; }
+    public Guid WorkerId { get; set; }
+    public Guid? AnimalId { get; set; }
+    public Guid? PaddockId { get; set; }
+    public FarmEventCategory EventCategory { get; set; } = FarmEventCategory.GENERAL;
+    public string Title { get; set; } = string.Empty;
+    public string? Notes { get; set; }
+    public string? CalfGender { get; set; }
+    public string? CalfTagNumber { get; set; }
+    public string? PhotoUrl { get; set; }
+    public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+    public decimal? GpsLat { get; set; }
+    public decimal? GpsLng { get; set; }
 }

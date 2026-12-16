@@ -47,6 +47,23 @@ public enum AnimalStatus
     Culled
 }
 
+public enum ProductiveStatus
+{
+    MILKING,
+    DRY,
+    PREGNANT,
+    GROWING
+}
+
+public enum FarmEventCategory
+{
+    BIRTH,
+    DEATH,
+    SICKNESS,
+    INFRASTRUCTURE,
+    GENERAL
+}
+
 public enum MovementType
 {
     Entry,

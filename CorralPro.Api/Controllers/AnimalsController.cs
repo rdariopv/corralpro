@@ -9,6 +9,7 @@ namespace CorralPro.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/animals")]
+[Route("api/animals")]
 public sealed class AnimalsController(IAnimalsService animalsService) : ControllerBase
 {
     [HttpGet]
@@ -28,6 +29,11 @@ public sealed class AnimalsController(IAnimalsService animalsService) : Controll
         var created = await animalsService.CreateAsync(request, cancellationToken);
         return CreatedAtAction(nameof(GetKardex), new { id = created.Id }, created);
     }
+
+    [HttpPost("batch-load")]
+    [ProducesResponseType(typeof(BatchLoadAnimalsResponseDto), StatusCodes.Status201Created)]
+    public async Task<IActionResult> BatchLoad([FromBody] BatchLoadAnimalsRequest request, CancellationToken cancellationToken)
+        => Created(string.Empty, await animalsService.BatchLoadAsync(request, cancellationToken));
 
     [HttpGet("{id:guid}/kardex")]
     [ProducesResponseType(typeof(AnimalKardexResponseDto), StatusCodes.Status200OK)]

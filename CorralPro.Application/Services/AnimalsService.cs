@@ -10,6 +10,7 @@ public interface IAnimalsService
 {
     Task<IReadOnlyList<AnimalDto>> ListAsync(string? search, AnimalStage? stage, Guid? paddockId, AnimalStatus? status, CancellationToken cancellationToken = default);
     Task<AnimalDto> CreateAsync(CreateAnimalRequest request, CancellationToken cancellationToken = default);
+    Task<BatchLoadAnimalsResponseDto> BatchLoadAsync(BatchLoadAnimalsRequest request, CancellationToken cancellationToken = default);
     Task<AnimalKardexResponseDto> GetKardexAsync(Guid animalId, CancellationToken cancellationToken = default);
     Task<KardexTimelineItemDto> AddKardexEventAsync(Guid animalId, CreateKardexEventRequest request, CancellationToken cancellationToken = default);
 }
@@ -60,6 +61,9 @@ public sealed class AnimalsService(
             BirthDate = request.BirthDate,
             WeightKg = request.WeightKg,
             Stage = request.Stage,
+            ProductiveStatus = request.ProductiveStatus,
+            BatchCode = string.IsNullOrWhiteSpace(request.BatchCode) ? null : request.BatchCode.Trim(),
+            IsActive = true,
             Status = AnimalStatus.Active,
             CostCenterCode = string.IsNullOrWhiteSpace(request.CostCenterCode) ? "HERD" : request.CostCenterCode.Trim()
         };
@@ -68,6 +72,89 @@ public sealed class AnimalsService(
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return MapAnimal(animal);
+    }
+
+    public async Task<BatchLoadAnimalsResponseDto> BatchLoadAsync(BatchLoadAnimalsRequest request, CancellationToken cancellationToken = default)
+    {
+        if (!tenantContext.HasTenant)
+            throw new UnauthorizedAppException("Authenticated farm context required.");
+        if (request.Quantity <= 0 || request.Quantity > 500)
+            throw new BadRequestAppException("Quantity must be between 1 and 500.");
+        if (string.IsNullOrWhiteSpace(request.TagPrefix))
+            throw new BadRequestAppException("TagPrefix is required.");
+        if (request.StartNumber < 0)
+            throw new BadRequestAppException("StartNumber must be zero or greater.");
+
+        var farmId = tenantContext.FarmId!.Value;
+        var prefix = request.TagPrefix.Trim().ToUpperInvariant();
+        var sex = ParseGender(request.Gender);
+        var stage = ParseGroupType(request.GroupType);
+        var costCenter = string.IsNullOrWhiteSpace(request.CostCenterCode) ? "HERD" : request.CostCenterCode.Trim();
+        var birthDate = DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(-Math.Max(0, request.EstimatedAgeMonths)));
+        var batchCode = $"{prefix}-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..4].ToUpperInvariant()}";
+
+        var generatedTags = Enumerable.Range(0, request.Quantity)
+            .Select(i => $"{prefix}-{(request.StartNumber + i):D3}")
+            .ToList();
+
+        var existingInFarm = await animalRepository.ListAsync(a => generatedTags.Contains(a.EarTag), cancellationToken);
+        if (existingInFarm.Count > 0)
+        {
+            var duplicates = string.Join(", ", existingInFarm.Select(a => a.EarTag).Take(5));
+            throw new ConflictAppException($"One or more generated ear tags already exist in this farm: {duplicates}");
+        }
+
+        var createdAnimals = new List<Animal>(request.Quantity);
+        foreach (var earTag in generatedTags)
+        {
+            var animal = new Animal
+            {
+                Id = Guid.NewGuid(),
+                FarmId = farmId,
+                CurrentPaddockId = request.PaddockId,
+                EarTag = earTag,
+                Breed = request.Breed?.Trim(),
+                Sex = sex,
+                BirthDate = birthDate,
+                WeightKg = request.AverageWeightKg,
+                Stage = stage,
+                ProductiveStatus = request.ProductiveStatus,
+                BatchCode = batchCode,
+                IsActive = true,
+                Status = AnimalStatus.Active,
+                CostCenterCode = costCenter
+            };
+            createdAnimals.Add(animal);
+            await animalRepository.AddAsync(animal, cancellationToken);
+        }
+
+        await outboxWriter.EnqueueAsync(
+            farmId,
+            "ANIMALS_BATCH_CREATED",
+            costCenter,
+            "AnimalBatch",
+            createdAnimals[0].Id,
+            new
+            {
+                batchCode,
+                quantity = createdAnimals.Count,
+                tagPrefix = prefix,
+                startNumber = request.StartNumber,
+                groupType = stage.ToString(),
+                productiveStatus = request.ProductiveStatus.ToString(),
+                breed = request.Breed?.Trim(),
+                averageWeightKg = request.AverageWeightKg,
+                paddockId = request.PaddockId
+            },
+            DateTime.UtcNow,
+            cancellationToken);
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return new BatchLoadAnimalsResponseDto(
+            batchCode,
+            createdAnimals.Count,
+            createdAnimals.Select(MapAnimal).ToList());
     }
 
     public async Task<AnimalKardexResponseDto> GetKardexAsync(Guid animalId, CancellationToken cancellationToken = default)
@@ -140,6 +227,7 @@ public sealed class AnimalsService(
         else if (request.EventType is KardexEventType.Sale or KardexEventType.Death)
         {
             animal.Status = request.EventType == KardexEventType.Sale ? AnimalStatus.Sold : AnimalStatus.Dead;
+            animal.IsActive = false;
             animal.UpdatedAt = DateTime.UtcNow;
             animalRepository.Update(animal);
         }
@@ -169,8 +257,26 @@ public sealed class AnimalsService(
             evt.QuantityValue, evt.Unit, evt.CostAmount, evt.PhotoUrl, evt.OccurredAt);
     }
 
-    private static AnimalDto MapAnimal(Animal a) => new(
+    private static AnimalSex ParseGender(string gender) => gender.Trim().ToUpperInvariant() switch
+    {
+        "F" or "FEMALE" => AnimalSex.F,
+        "M" or "MALE" => AnimalSex.M,
+        _ => throw new BadRequestAppException($"Unsupported gender '{gender}'. Use FEMALE or MALE.")
+    };
+
+    private static AnimalStage ParseGroupType(string groupType) => groupType.Trim().ToUpperInvariant() switch
+    {
+        "MILK_COW" or "MILKINGCOW" => AnimalStage.MilkingCow,
+        "DRY_COW" or "DRYCOW" => AnimalStage.DryCow,
+        "CALF" => AnimalStage.Calf,
+        "HEIFER" => AnimalStage.Heifer,
+        "BULL" => AnimalStage.Bull,
+        _ => throw new BadRequestAppException($"Unsupported groupType '{groupType}'.")
+    };
+
+    internal static AnimalDto MapAnimal(Animal a) => new(
         a.Id, a.CurrentPaddockId, a.EarTag, a.Name, a.Breed, a.Sex.ToString(),
-        a.BirthDate, a.WeightKg, a.Stage.ToString(), a.Status.ToString(),
-        a.CostCenterCode, a.PhotoUrl, a.UpdatedAt);
+        a.BirthDate, a.WeightKg, a.Stage.ToString(), a.ProductiveStatus.ToString(),
+        a.BatchCode, a.BirthCount, a.LastBirthDate, a.IsActive,
+        a.Status.ToString(), a.CostCenterCode, a.PhotoUrl, a.UpdatedAt);
 }

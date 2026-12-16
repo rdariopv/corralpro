@@ -22,7 +22,8 @@ public sealed class AnimalQueryRepository(CorralDbContext dbContext) : IAnimalQu
             var term = search.Trim().ToLower();
             query = query.Where(a =>
                 a.EarTag.ToLower().Contains(term) ||
-                (a.Name != null && a.Name.ToLower().Contains(term)));
+                (a.Name != null && a.Name.ToLower().Contains(term)) ||
+                (a.BatchCode != null && a.BatchCode.ToLower().Contains(term)));
         }
 
         if (stage.HasValue)

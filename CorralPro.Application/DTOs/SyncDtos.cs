@@ -31,4 +31,5 @@ public sealed record SyncPullResponseDto(
     IReadOnlyList<object> MilkingRecords,
     IReadOnlyList<object> FeedingRations,
     IReadOnlyList<object> AnimalKardexEvents,
-    IReadOnlyList<object> FarmAudits);
+    IReadOnlyList<object> FarmAudits,
+    IReadOnlyList<object> FarmEvents);

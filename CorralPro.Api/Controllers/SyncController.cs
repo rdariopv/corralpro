@@ -8,6 +8,7 @@ namespace CorralPro.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/sync")]
+[Route("api/sync")]
 public sealed class SyncController(ISyncService syncService) : ControllerBase
 {
     [HttpPost("batch")]

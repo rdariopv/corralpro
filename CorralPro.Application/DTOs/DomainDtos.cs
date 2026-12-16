@@ -26,7 +26,27 @@ public sealed record CreateAnimalRequest(
     decimal? WeightKg,
     AnimalStage Stage,
     Guid? CurrentPaddockId,
-    string? CostCenterCode);
+    string? CostCenterCode,
+    ProductiveStatus ProductiveStatus = ProductiveStatus.MILKING,
+    string? BatchCode = null);
+
+public sealed record BatchLoadAnimalsRequest(
+    int Quantity,
+    string TagPrefix,
+    int StartNumber,
+    string Gender,
+    string GroupType,
+    ProductiveStatus ProductiveStatus,
+    string? Breed,
+    int EstimatedAgeMonths,
+    decimal? AverageWeightKg,
+    Guid? PaddockId,
+    string? CostCenterCode = null);
+
+public sealed record BatchLoadAnimalsResponseDto(
+    string BatchCode,
+    int CreatedCount,
+    IReadOnlyList<AnimalDto> Animals);
 
 public sealed record AnimalDto(
     Guid Id,
@@ -38,6 +58,11 @@ public sealed record AnimalDto(
     DateOnly? BirthDate,
     decimal? WeightKg,
     string Stage,
+    string ProductiveStatus,
+    string? BatchCode,
+    int BirthCount,
+    DateTime? LastBirthDate,
+    bool IsActive,
     string Status,
     string CostCenterCode,
     string? PhotoUrl,
@@ -111,3 +136,35 @@ public sealed record MovePaddockResponseDto(
     int? RestDaysAchieved,
     bool EarlyEntryWarning,
     string PaddockStatus);
+
+public sealed record CreateFarmEventRequest(
+    Guid? Id,
+    Guid? AnimalId,
+    Guid? PaddockId,
+    FarmEventCategory EventCategory,
+    string Title,
+    string? Notes,
+    string? CalfGender,
+    string? CalfTagNumber,
+    string? PhotoUrl,
+    DateTime? RecordedAt,
+    decimal? GpsLat,
+    decimal? GpsLng);
+
+public sealed record FarmEventDto(
+    Guid Id,
+    Guid WorkerId,
+    Guid? AnimalId,
+    string? AnimalEarTag,
+    Guid? PaddockId,
+    string? PaddockCode,
+    string EventCategory,
+    string Title,
+    string? Notes,
+    string? CalfGender,
+    string? CalfTagNumber,
+    string? PhotoUrl,
+    DateTime RecordedAt,
+    decimal? GpsLat,
+    decimal? GpsLng,
+    DateTime CreatedAt);

@@ -25,6 +25,8 @@ public sealed class SyncService(
     IRepository<FeedingRation> feedingRepository,
     IRepository<AnimalKardexEvent> kardexRepository,
     IRepository<FarmAudit> auditRepository,
+    IRepository<FarmEvent> farmEventRepository,
+    IFarmEventsService farmEventsService,
     IOutboxWriter outboxWriter,
     IUnitOfWork unitOfWork,
     IMapper mapper) : ISyncService
@@ -43,7 +45,8 @@ public sealed class SyncService(
         ["MilkingRecord"] = 4,
         ["FeedingRation"] = 5,
         ["AnimalKardexEvent"] = 6,
-        ["FarmAudit"] = 7
+        ["FarmAudit"] = 7,
+        ["FarmEvent"] = 8
     };
 
     public async Task<SyncBatchResponseDto> ProcessBatchAsync(SyncBatchRequest request, CancellationToken cancellationToken = default)
@@ -100,6 +103,8 @@ public sealed class SyncService(
             k => cutoff == null || k.CreatedAt >= cutoff, cancellationToken);
         var audits = await auditRepository.ListAsync(
             a => cutoff == null || a.UpdatedAt >= cutoff, cancellationToken);
+        var farmEvents = await farmEventRepository.ListAsync(
+            e => cutoff == null || e.CreatedAt >= cutoff, cancellationToken);
 
         return new SyncPullResponseDto(
             DateTime.UtcNow,
@@ -110,7 +115,8 @@ public sealed class SyncService(
             milkings.Cast<object>().ToList(),
             rations.Cast<object>().ToList(),
             kardex.Cast<object>().ToList(),
-            audits.Cast<object>().ToList());
+            audits.Cast<object>().ToList(),
+            farmEvents.Cast<object>().ToList());
     }
 
     private async Task<SyncBatchItemResultDto> ProcessSingleItemAsync(
@@ -131,6 +137,7 @@ public sealed class SyncService(
                 "FeedingRation" => await HandleFeedingRationAsync(item, farmId, userId, seenInBatch, cancellationToken),
                 "AnimalKardexEvent" => await HandleKardexEventAsync(item, farmId, userId, seenInBatch, cancellationToken),
                 "FarmAudit" => await HandleFarmAuditAsync(item, farmId, userId, seenInBatch, cancellationToken),
+                "FarmEvent" => await HandleFarmEventAsync(item, farmId, userId, seenInBatch, cancellationToken),
                 _ => new SyncBatchItemResultDto(item.QueueId, Guid.Empty, "Rejected", $"Unsupported entityType '{item.EntityType}'.")
             };
         }
@@ -163,6 +170,11 @@ public sealed class SyncService(
                 BirthDate = dto.BirthDate,
                 WeightKg = dto.WeightKg,
                 Stage = dto.Stage,
+                ProductiveStatus = dto.ProductiveStatus ?? ProductiveStatus.MILKING,
+                BatchCode = dto.BatchCode?.Trim(),
+                BirthCount = dto.BirthCount ?? 0,
+                LastBirthDate = dto.LastBirthDate,
+                IsActive = dto.IsActive ?? true,
                 Status = dto.Status,
                 CostCenterCode = string.IsNullOrWhiteSpace(dto.CostCenterCode) ? "HERD" : dto.CostCenterCode.Trim(),
                 PhotoUrl = dto.PhotoUrl,
@@ -186,6 +198,9 @@ public sealed class SyncService(
         existing.Name = dto.Name ?? existing.Name;
         existing.WeightKg = dto.WeightKg ?? existing.WeightKg;
         existing.Stage = dto.Stage;
+        if (dto.ProductiveStatus.HasValue) existing.ProductiveStatus = dto.ProductiveStatus.Value;
+        if (!string.IsNullOrWhiteSpace(dto.BatchCode)) existing.BatchCode = dto.BatchCode.Trim();
+        if (dto.IsActive.HasValue) existing.IsActive = dto.IsActive.Value;
         existing.Status = dto.Status;
         existing.PhotoUrl = dto.PhotoUrl ?? existing.PhotoUrl;
         existing.UpdatedAt = DateTime.UtcNow;
@@ -522,11 +537,38 @@ public sealed class SyncService(
         return new SyncBatchItemResultDto(item.QueueId, dto.Id, "Applied");
     }
 
-    private sealed record AnimalSyncPayload(Guid Id, Guid? CurrentPaddockId, string EarTag, string? Name, string? Breed, AnimalSex Sex, DateOnly? BirthDate, decimal? WeightKg, AnimalStage Stage, AnimalStatus Status, string? CostCenterCode, string? PhotoUrl, DateTime? UpdatedAt);
+    private async Task<SyncBatchItemResultDto> HandleFarmEventAsync(
+        SyncBatchItemRequest item, Guid farmId, Guid userId, HashSet<(string, Guid)> seenInBatch, CancellationToken ct)
+    {
+        var dto = item.Payload.Deserialize<FarmEventSyncPayload>(JsonOptions)
+            ?? throw new InvalidOperationException("Invalid FarmEvent payload.");
+        if (!seenInBatch.Add(("FarmEvent", dto.Id)) || await farmEventRepository.ExistsAsync(dto.Id, ct))
+            return new SyncBatchItemResultDto(item.QueueId, dto.Id, "AlreadyProcessed");
+
+        var request = new CreateFarmEventRequest(
+            dto.Id,
+            dto.AnimalId,
+            dto.PaddockId,
+            dto.EventCategory,
+            dto.Title,
+            dto.Notes,
+            dto.CalfGender,
+            dto.CalfTagNumber,
+            dto.PhotoUrl,
+            dto.RecordedAt,
+            dto.GpsLat,
+            dto.GpsLng);
+
+        await farmEventsService.RecordWithRulesAsync(farmId, userId, request, ct);
+        return new SyncBatchItemResultDto(item.QueueId, dto.Id, "Applied");
+    }
+
+    private sealed record AnimalSyncPayload(Guid Id, Guid? CurrentPaddockId, string EarTag, string? Name, string? Breed, AnimalSex Sex, DateOnly? BirthDate, decimal? WeightKg, AnimalStage Stage, AnimalStatus Status, string? CostCenterCode, string? PhotoUrl, DateTime? UpdatedAt, ProductiveStatus? ProductiveStatus = null, string? BatchCode = null, int? BirthCount = null, DateTime? LastBirthDate = null, bool? IsActive = null);
     private sealed record PaddockSyncPayload(Guid Id, string Code, string Name, decimal AreaHectares, string? ForageType, int TargetRestDays, PaddockStatus Status, string? CostCenterCode, string? PolygonGeojson, DateTime? UpdatedAt);
     private sealed record PaddockMovementSyncPayload(Guid Id, Guid PaddockId, Guid? AnimalId, MovementType MovementType, int HeadCount, decimal? ForageKgSqm, decimal? Latitude, decimal? Longitude, string? Notes, DateTime MovedAt);
     private sealed record MilkingRecordSyncPayload(Guid Id, Guid AnimalId, MilkingShift SessionShift, DateTime MilkedAt, decimal Liters, CaptureMethod CaptureMethod, string? VoiceTranscript, string? OcrRawText, string? PhotoUrl, decimal? FatPercent, decimal? ProteinPercent, decimal? Latitude, decimal? Longitude);
     private sealed record FeedingRationSyncPayload(Guid Id, Guid? AnimalId, Guid? PaddockId, string? CostCenterCode, string FeedName, decimal QuantityKg, decimal UnitCost, decimal TotalCost, DateTime GivenAt, string? Notes);
     private sealed record KardexSyncPayload(Guid Id, Guid AnimalId, KardexEventType EventType, string Title, string? Description, decimal? QuantityValue, string? Unit, decimal CostAmount, string? PhotoUrl, decimal? Latitude, decimal? Longitude, DateTime OccurredAt);
     private sealed record FarmAuditSyncPayload(Guid Id, Guid? PaddockId, AuditType AuditType, decimal ScorePercent, AuditStatus Status, string? FindingsSummary, string? ChecklistJson, string? PhotoUrlsJson, decimal? Latitude, decimal? Longitude, DateTime AuditedAt);
+    private sealed record FarmEventSyncPayload(Guid Id, Guid? AnimalId, Guid? PaddockId, FarmEventCategory EventCategory, string Title, string? Notes, string? CalfGender, string? CalfTagNumber, string? PhotoUrl, DateTime RecordedAt, decimal? GpsLat, decimal? GpsLng);
 }

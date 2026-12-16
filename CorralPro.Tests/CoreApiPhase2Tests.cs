@@ -102,6 +102,14 @@ public sealed class CoreApiPhase2Tests
         db.Animals.Add(new Animal { Id = animalId, FarmId = farmId, EarTag = "104", Sex = AnimalSex.F, CostCenterCode = "CC-DAIRY" });
         await db.SaveChangesAsync();
 
+        var farmEventsService = new FarmEventsService(
+            tenant,
+            new EfRepository<FarmEvent>(db),
+            new EfRepository<Animal>(db),
+            new EfRepository<Paddock>(db),
+            new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
+            db);
+
         var syncService = new SyncService(
             tenant,
             new EfRepository<Farm>(db),
@@ -112,6 +120,8 @@ public sealed class CoreApiPhase2Tests
             new EfRepository<FeedingRation>(db),
             new EfRepository<AnimalKardexEvent>(db),
             new EfRepository<FarmAudit>(db),
+            new EfRepository<FarmEvent>(db),
+            farmEventsService,
             new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
             db,
             CreateMapper());
@@ -288,5 +298,156 @@ public sealed class CoreApiPhase2Tests
 
         var kardex = await animalsService.GetKardexAsync(animalId);
         Assert.Equal(4, kardex.Timeline.Count);
+    }
+
+    [Fact]
+    public async Task BatchLoad_Creates_N_Animals_With_Shared_BatchCode_And_Emits_Outbox_Event()
+    {
+        var dbName = nameof(BatchLoad_Creates_N_Animals_With_Shared_BatchCode_And_Emits_Outbox_Event);
+        var farmId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var paddockId = Guid.NewGuid();
+        var tenant = new MutableTenantContext { FarmId = farmId, UserId = userId };
+
+        await using var db = CreateDbContext(dbName, tenant);
+        db.Paddocks.Add(new Paddock { Id = paddockId, FarmId = farmId, Code = "P-01", Name = "Potrero 1", AreaHectares = 3m });
+        await db.SaveChangesAsync();
+
+        var animalsService = new AnimalsService(
+            tenant,
+            new AnimalQueryRepository(db),
+            new EfRepository<Animal>(db),
+            new EfRepository<AnimalKardexEvent>(db),
+            new EfRepository<MilkingRecord>(db),
+            new EfRepository<FeedingRation>(db),
+            new EfRepository<PaddockMovement>(db),
+            new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
+            db);
+
+        var result = await animalsService.BatchLoadAsync(new BatchLoadAnimalsRequest(
+            Quantity: 5,
+            TagPrefix: "VACA",
+            StartNumber: 1,
+            Gender: "FEMALE",
+            GroupType: "MILK_COW",
+            ProductiveStatus: ProductiveStatus.MILKING,
+            Breed: "Girolando",
+            EstimatedAgeMonths: 36,
+            AverageWeightKg: 460m,
+            PaddockId: paddockId));
+
+        Assert.Equal(5, result.CreatedCount);
+        Assert.StartsWith("VACA-", result.BatchCode);
+        Assert.Equal(new[] { "VACA-001", "VACA-002", "VACA-003", "VACA-004", "VACA-005" },
+            result.Animals.Select(a => a.EarTag).ToArray());
+        Assert.All(result.Animals, a =>
+        {
+            Assert.Equal(result.BatchCode, a.BatchCode);
+            Assert.Equal("MILKING", a.ProductiveStatus);
+            Assert.Equal(460m, a.WeightKg);
+        });
+
+        var outboxEvt = await db.IntegrationEvents.SingleAsync();
+        Assert.Equal("ANIMALS_BATCH_CREATED", outboxEvt.EventType);
+    }
+
+    [Fact]
+    public async Task FarmEvent_Birth_And_Death_Apply_Business_Rules_And_Sync_Is_Idempotent()
+    {
+        var dbName = nameof(FarmEvent_Birth_And_Death_Apply_Business_Rules_And_Sync_Is_Idempotent);
+        var farmId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var motherId = Guid.NewGuid();
+        var sickCowId = Guid.NewGuid();
+        var tenant = new MutableTenantContext { FarmId = farmId, UserId = userId };
+
+        await using var db = CreateDbContext(dbName, tenant);
+        db.Farms.Add(new Farm { Id = farmId, Name = "Finca Bitácora", Nickname = "Bitácora", OwnerName = "Owner", TrialEndsAt = DateTime.UtcNow.AddDays(30) });
+        db.Animals.Add(new Animal
+        {
+            Id = motherId,
+            FarmId = farmId,
+            EarTag = "VACA-010",
+            Sex = AnimalSex.F,
+            Stage = AnimalStage.DryCow,
+            ProductiveStatus = ProductiveStatus.PREGNANT,
+            BirthCount = 1
+        });
+        db.Animals.Add(new Animal
+        {
+            Id = sickCowId,
+            FarmId = farmId,
+            EarTag = "VACA-020",
+            Sex = AnimalSex.F,
+            Stage = AnimalStage.MilkingCow,
+            ProductiveStatus = ProductiveStatus.MILKING
+        });
+        await db.SaveChangesAsync();
+
+        var outbox = new OutboxWriter(new EfRepository<IntegrationEvent>(db));
+        var farmEventsService = new FarmEventsService(
+            tenant,
+            new EfRepository<FarmEvent>(db),
+            new EfRepository<Animal>(db),
+            new EfRepository<Paddock>(db),
+            outbox,
+            db);
+
+        var birthResult = await farmEventsService.CreateAsync(new CreateFarmEventRequest(
+            null, motherId, null, FarmEventCategory.BIRTH, "Parto normal", "Cría vigorosa",
+            "FEMALE", "CRIA-010", null, DateTime.UtcNow, 6.25m, -75.56m));
+
+        var mother = await db.Animals.FirstAsync(a => a.Id == motherId);
+        Assert.Equal(2, mother.BirthCount);
+        Assert.NotNull(mother.LastBirthDate);
+        Assert.Equal(ProductiveStatus.MILKING, mother.ProductiveStatus);
+        Assert.Equal(AnimalStage.MilkingCow, mother.Stage);
+        Assert.True(await db.Animals.AnyAsync(a => a.EarTag == "CRIA-010"));
+        Assert.Equal("BIRTH", birthResult.EventCategory);
+
+        var deathEventId = Guid.NewGuid();
+        var syncService = new SyncService(
+            tenant,
+            new EfRepository<Farm>(db),
+            new EfRepository<Animal>(db),
+            new EfRepository<Paddock>(db),
+            new EfRepository<PaddockMovement>(db),
+            new EfRepository<MilkingRecord>(db),
+            new EfRepository<FeedingRation>(db),
+            new EfRepository<AnimalKardexEvent>(db),
+            new EfRepository<FarmAudit>(db),
+            new EfRepository<FarmEvent>(db),
+            farmEventsService,
+            outbox,
+            db,
+            CreateMapper());
+
+        var deathPayload = JsonSerializer.SerializeToElement(new
+        {
+            id = deathEventId,
+            animalId = sickCowId,
+            eventCategory = "DEATH",
+            title = "Deceso por timpanismo",
+            notes = "Timpanismo agudo en potrero",
+            recordedAt = DateTime.UtcNow,
+            gpsLat = 6.251m,
+            gpsLng = -75.562m
+        });
+
+        var batch = new SyncBatchRequest("device-1", new[]
+        {
+            new SyncBatchItemRequest(Guid.NewGuid(), "FarmEvent", "CREATE", deathPayload)
+        });
+
+        var firstSync = await syncService.ProcessBatchAsync(batch);
+        var secondSync = await syncService.ProcessBatchAsync(batch);
+
+        Assert.Equal("Applied", firstSync.Results[0].Status);
+        Assert.Equal("AlreadyProcessed", secondSync.Results[0].Status);
+
+        var deadCow = await db.Animals.FirstAsync(a => a.Id == sickCowId);
+        Assert.False(deadCow.IsActive);
+        Assert.Equal(AnimalStatus.Dead, deadCow.Status);
+        Assert.Single(await db.IntegrationEvents.Where(e => e.EventType == "ANIMAL_DEATH").ToListAsync());
     }
 }
