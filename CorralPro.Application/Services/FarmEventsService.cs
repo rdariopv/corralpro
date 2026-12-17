@@ -20,6 +20,7 @@ public interface IFarmEventsService
 public sealed class FarmEventsService(
     ITenantContext tenantContext,
     IRepository<FarmEvent> farmEventRepository,
+    IRepository<Farm> farmRepository,
     IRepository<Animal> animalRepository,
     IRepository<Paddock> paddockRepository,
     IOutboxWriter outboxWriter,
@@ -122,6 +123,10 @@ public sealed class FarmEventsService(
         CancellationToken cancellationToken = default)
     {
         var recordedAt = (request.RecordedAt ?? DateTime.UtcNow).ToUniversalTime();
+        var farm = await farmRepository.GetByIdAsync(farmId, cancellationToken);
+        var isOutsideFarm = farm is not null && GeoFenceHelper.IsOutsideFarm(
+            farm.CorralLat, farm.CorralLng, farm.AllowedRadiusMeters, request.GpsLat, request.GpsLng);
+
         var evt = new FarmEvent
         {
             Id = request.Id ?? Guid.NewGuid(),
@@ -137,7 +142,8 @@ public sealed class FarmEventsService(
             PhotoUrl = request.PhotoUrl,
             RecordedAt = recordedAt,
             GpsLat = request.GpsLat,
-            GpsLng = request.GpsLng
+            GpsLng = request.GpsLng,
+            IsOutsideFarm = isOutsideFarm
         };
 
         await farmEventRepository.AddAsync(evt, cancellationToken);

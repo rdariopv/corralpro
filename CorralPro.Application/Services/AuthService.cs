@@ -27,6 +27,15 @@ public sealed class AuthService(
             throw new ConflictAppException("Email is already registered.");
         }
 
+        var country = LatamCountriesCatalog.Find(request.CountryCode)
+            ?? LatamCountriesCatalog.Find("BO")!;
+        var resolvedTimeZone = string.IsNullOrWhiteSpace(request.Timezone)
+            ? country.DefaultTimeZone
+            : request.Timezone.Trim();
+        var resolvedCurrency = string.IsNullOrWhiteSpace(request.CurrencyCode)
+            ? country.CurrencyCode
+            : request.CurrencyCode.Trim().ToUpperInvariant();
+
         var now = DateTime.UtcNow;
         var farmId = Guid.NewGuid();
         var farm = new Farm
@@ -35,13 +44,21 @@ public sealed class AuthService(
             Name = request.FarmName.Trim(),
             Nickname = request.Nickname.Trim(),
             OwnerName = request.OwnerName.Trim(),
-            CurrencyCode = request.CurrencyCode.Trim().ToUpperInvariant(),
-            Timezone = request.Timezone.Trim(),
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            CountryCode = country.Code,
+            CurrencyCode = resolvedCurrency,
+            Timezone = resolvedTimeZone,
+            CorralLat = request.CorralLat,
+            CorralLng = request.CorralLng,
+            AllowedRadiusMeters = request.AllowedRadiusMeters > 0 ? request.AllowedRadiusMeters : 500,
             TrialEndsAt = now.AddDays(45),
             SubscriptionStatus = SubscriptionStatus.Trial,
             CreatedAt = now,
             UpdatedAt = now
         };
+
+        var defaultRoles = DefaultFarmRolesCatalog.CreateDefaultsForFarm(farmId, now);
+        var ownerRole = defaultRoles.First(r => r.Code == "OWNER");
 
         var owner = new User
         {
@@ -49,19 +66,28 @@ public sealed class AuthService(
             FarmId = farmId,
             FullName = request.OwnerName.Trim(),
             Email = normalizedEmail,
+            Phone = farm.Phone,
             PasswordHash = passwordHasher.Hash(request.Password),
             Role = UserRole.Owner,
+            FarmRoleId = ownerRole.Id,
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now
         };
 
-        await authLookupRepository.RegisterFarmAndOwnerAsync(farm, owner, cancellationToken);
+        await authLookupRepository.RegisterFarmAndOwnerAsync(farm, owner, defaultRoles, cancellationToken);
 
         var token = jwtTokenGenerator.GenerateToken(owner.Id, farm.Id, owner.Email, owner.Role.ToString());
         return new AuthResponseDto(
             token,
-            new AuthUserDto(owner.Id, owner.FullName, owner.Role.ToString()),
+            new AuthUserDto(
+                owner.Id,
+                owner.FullName,
+                owner.Role.ToString(),
+                ownerRole.Id,
+                ownerRole.Code,
+                ownerRole.Name,
+                DefaultFarmRolesCatalog.Parse(ownerRole.PermissionsJson)),
             mapper.Map<FarmBrandingDto>(farm));
     }
 
@@ -77,10 +103,27 @@ public sealed class AuthService(
         var farm = await authLookupRepository.GetFarmByIdUnfilteredAsync(user.FarmId, cancellationToken)
             ?? throw new UnauthorizedAppException("Farm associated with this user is unavailable.");
 
+        FarmRole? farmRole = null;
+        if (user.FarmRoleId.HasValue)
+        {
+            farmRole = await authLookupRepository.GetFarmRoleByIdUnfilteredAsync(user.FarmRoleId.Value, cancellationToken);
+        }
+
+        var permissions = farmRole is not null
+            ? DefaultFarmRolesCatalog.Parse(farmRole.PermissionsJson)
+            : DefaultFarmRolesCatalog.FallbackForUserRole(user.Role);
+
         var token = jwtTokenGenerator.GenerateToken(user.Id, farm.Id, user.Email, user.Role.ToString());
         return new AuthResponseDto(
             token,
-            new AuthUserDto(user.Id, user.FullName, user.Role.ToString()),
+            new AuthUserDto(
+                user.Id,
+                user.FullName,
+                user.Role.ToString(),
+                farmRole?.Id ?? user.FarmRoleId,
+                farmRole?.Code ?? user.Role.ToString().ToUpperInvariant(),
+                farmRole?.Name ?? user.Role.ToString(),
+                permissions),
             mapper.Map<FarmBrandingDto>(farm));
     }
 }

@@ -105,6 +105,7 @@ public sealed class CoreApiPhase2Tests
         var farmEventsService = new FarmEventsService(
             tenant,
             new EfRepository<FarmEvent>(db),
+            new EfRepository<Farm>(db),
             new EfRepository<Animal>(db),
             new EfRepository<Paddock>(db),
             new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
@@ -182,6 +183,7 @@ public sealed class CoreApiPhase2Tests
             new EfRepository<Paddock>(db),
             new EfRepository<PaddockMovement>(db),
             new EfRepository<Animal>(db),
+            new EfRepository<Farm>(db),
             new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
             db);
 
@@ -396,6 +398,7 @@ public sealed class CoreApiPhase2Tests
         var farmEventsService = new FarmEventsService(
             tenant,
             new EfRepository<FarmEvent>(db),
+            new EfRepository<Farm>(db),
             new EfRepository<Animal>(db),
             new EfRepository<Paddock>(db),
             outbox,
@@ -488,6 +491,7 @@ public sealed class CoreApiPhase2Tests
         var usersService = new UsersService(
             tenant,
             new EfRepository<User>(db),
+            new EfRepository<FarmRole>(db),
             authRepo,
             hasher,
             db);
@@ -508,8 +512,59 @@ public sealed class CoreApiPhase2Tests
 
         // Non-owner/non-manager cannot create employee users
         var milkerTenant = new MutableTenantContext { FarmId = farmResp.Farm.Id, UserId = milker.Id, Role = "Milker" };
-        var restrictedUsersService = new UsersService(milkerTenant, new EfRepository<User>(db), authRepo, hasher, db);
+        var restrictedUsersService = new UsersService(milkerTenant, new EfRepository<User>(db), new EfRepository<FarmRole>(db), authRepo, hasher, db);
         await Assert.ThrowsAsync<ForbiddenAppException>(() => restrictedUsersService.CreateAsync(new CreateFarmUserRequest(
             "Otro", "otro@elpinar.com", null, "Password123!", UserRole.Milker)));
+    }
+
+    [Fact]
+    public async Task LatamCatalog_FarmRoles_And_DemoDataSeeder_Work_As_Specified()
+    {
+        Assert.Equal(15, LatamCountriesCatalog.All.Count);
+        var bo = LatamCountriesCatalog.Find("BO");
+        Assert.NotNull(bo);
+        Assert.Equal("+591", bo!.PhoneDialCode);
+        Assert.Equal("America/La_Paz", bo.DefaultTimeZone);
+
+        var dbName = nameof(LatamCatalog_FarmRoles_And_DemoDataSeeder_Work_As_Specified);
+        var tenant = new MutableTenantContext();
+        await using var db = CreateDbContext(dbName, tenant);
+        var hasher = new Pbkdf2PasswordHasher();
+
+        await DemoDataSeeder.SeedAsync(db, hasher);
+        var demoUser = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Email == DemoDataSeeder.DemoOwnerEmail);
+        var farmId = demoUser.FarmId;
+        tenant.FarmId = farmId;
+        tenant.UserId = demoUser.Id;
+        tenant.Role = "Owner";
+
+        var rolesService = new FarmRolesService(
+            tenant,
+            new EfRepository<FarmRole>(db),
+            new EfRepository<User>(db),
+            db);
+        var roles = await rolesService.ListAsync();
+        Assert.Equal(4, roles.Count);
+        Assert.Contains(roles, r => r.Code == "OWNER");
+        Assert.Contains(roles, r => r.Code == "MANAGER");
+        Assert.Contains(roles, r => r.Code == "MILKER");
+        Assert.Contains(roles, r => r.Code == "VETERINARIAN");
+
+        // Cannot delete a role assigned to an active user
+        var milkerRole = roles.First(r => r.Code == "MILKER");
+        await Assert.ThrowsAsync<ConflictAppException>(() => rolesService.DeleteAsync(milkerRole.Id));
+
+        // Create and delete custom role without active users
+        var custom = await rolesService.CreateAsync(new CreateFarmRoleRequest(
+            "TRAINEE",
+            "Aprendiz",
+            "Solo lectura",
+            DefaultFarmRolesCatalog.BuildPermissions(false, false, false, false, false, false, false, true, false)));
+        await rolesService.DeleteAsync(custom.Id);
+
+        // Relative GPS checks from DemoDataSeeder
+        var audits = await db.FarmAudits.ToListAsync();
+        Assert.Contains(audits, a => !a.IsOutsideFarm);
+        Assert.Contains(audits, a => a.IsOutsideFarm);
     }
 }

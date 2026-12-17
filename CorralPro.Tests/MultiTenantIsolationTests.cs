@@ -22,9 +22,9 @@ public sealed class MultiTenantIsolationTests
             .Options;
 
     [Fact]
-    public void DbContext_Registers_All_Twelve_Official_Tables()
+    public void DbContext_Registers_All_Thirteen_Official_Tables()
     {
-        var options = CreateInMemoryOptions(nameof(DbContext_Registers_All_Twelve_Official_Tables));
+        var options = CreateInMemoryOptions(nameof(DbContext_Registers_All_Thirteen_Official_Tables));
         using var context = new CorralDbContext(options, new TestTenantContext(null));
 
         var tableNames = context.Model.GetEntityTypes()
@@ -40,6 +40,7 @@ public sealed class MultiTenantIsolationTests
             "animals",
             "farm_audits",
             "farm_events",
+            "farm_roles",
             "farms",
             "feeding_rations",
             "integration_events",

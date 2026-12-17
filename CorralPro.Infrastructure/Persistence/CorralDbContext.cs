@@ -22,6 +22,7 @@ public sealed class CorralDbContext(
     public DbSet<SubscriptionPayment> SubscriptionPayments => Set<SubscriptionPayment>();
     public DbSet<IntegrationEvent> IntegrationEvents => Set<IntegrationEvent>();
     public DbSet<FarmEvent> FarmEvents => Set<FarmEvent>();
+    public DbSet<FarmRole> FarmRoles => Set<FarmRole>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -39,6 +40,7 @@ public sealed class CorralDbContext(
         ConfigureSubscriptionPayments(modelBuilder);
         ConfigureIntegrationEvents(modelBuilder);
         ConfigureFarmEvents(modelBuilder);
+        ConfigureFarmRoles(modelBuilder);
 
         ApplyGlobalTenantFilters(modelBuilder);
     }
@@ -93,9 +95,14 @@ public sealed class CorralDbContext(
             e.Property(x => x.Nickname).HasColumnName("nickname").HasMaxLength(60).IsRequired();
             e.Property(x => x.LogoUrl).HasColumnName("logo_url").HasMaxLength(500);
             e.Property(x => x.OwnerName).HasColumnName("owner_name").HasMaxLength(120).IsRequired();
+            e.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(30);
+            e.Property(x => x.CountryCode).HasColumnName("country_code").HasMaxLength(2).HasDefaultValue("BO").IsRequired();
             e.Property(x => x.DefaultCostCenterCode).HasColumnName("default_cost_center_code").HasMaxLength(50).IsRequired();
             e.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasMaxLength(3).IsRequired();
-            e.Property(x => x.Timezone).HasColumnName("timezone").HasMaxLength(64).IsRequired();
+            e.Property(x => x.Timezone).HasColumnName("time_zone").HasMaxLength(60).HasDefaultValue("America/La_Paz").IsRequired();
+            e.Property(x => x.CorralLat).HasColumnName("corral_lat").HasPrecision(9, 6);
+            e.Property(x => x.CorralLng).HasColumnName("corral_lng").HasPrecision(9, 6);
+            e.Property(x => x.AllowedRadiusMeters).HasColumnName("allowed_radius_meters").HasDefaultValue(500).IsRequired();
             e.Property(x => x.TrialEndsAt).HasColumnName("trial_ends_at").IsRequired();
             e.Property(x => x.SubscriptionStatus).HasColumnName("subscription_status").HasConversion<string>().HasMaxLength(20).IsRequired();
             e.Property(x => x.SubscriptionExpiresAt).HasColumnName("subscription_expires_at");
@@ -118,6 +125,7 @@ public sealed class CorralDbContext(
             e.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(30);
             e.Property(x => x.PasswordHash).HasColumnName("password_hash").HasMaxLength(255).IsRequired();
             e.Property(x => x.Role).HasColumnName("role").HasConversion<string>().HasMaxLength(30).IsRequired();
+            e.Property(x => x.FarmRoleId).HasColumnName("farm_role_id");
             e.Property(x => x.IsActive).HasColumnName("is_active").IsRequired();
             e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
@@ -125,7 +133,9 @@ public sealed class CorralDbContext(
 
             e.HasIndex(x => new { x.FarmId, x.Email }).IsUnique().HasFilter("deleted_at IS NULL");
             e.HasIndex(x => new { x.FarmId, x.Role });
+            e.HasIndex(x => new { x.FarmId, x.FarmRoleId });
             e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<FarmRole>().WithMany().HasForeignKey(x => x.FarmRoleId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 
@@ -211,6 +221,7 @@ public sealed class CorralDbContext(
             e.Property(x => x.ForageKgSqm).HasColumnName("forage_kg_sqm").HasPrecision(6, 3);
             e.Property(x => x.Latitude).HasColumnName("latitude").HasPrecision(9, 6);
             e.Property(x => x.Longitude).HasColumnName("longitude").HasPrecision(9, 6);
+            e.Property(x => x.IsOutsideFarm).HasColumnName("is_outside_farm").HasDefaultValue(false).IsRequired();
             e.Property(x => x.Notes).HasColumnName("notes").HasMaxLength(300);
             e.Property(x => x.MovedAt).HasColumnName("moved_at").IsRequired();
             e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
@@ -245,6 +256,7 @@ public sealed class CorralDbContext(
             e.Property(x => x.ProteinPercent).HasColumnName("protein_percent").HasPrecision(4, 2);
             e.Property(x => x.Latitude).HasColumnName("latitude").HasPrecision(9, 6);
             e.Property(x => x.Longitude).HasColumnName("longitude").HasPrecision(9, 6);
+            e.Property(x => x.IsOutsideFarm).HasColumnName("is_outside_farm").HasDefaultValue(false).IsRequired();
             e.Property(x => x.IsAdjusted).HasColumnName("is_adjusted").IsRequired();
             e.Property(x => x.AdjustmentReason).HasColumnName("adjustment_reason").HasMaxLength(250);
             e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
@@ -335,6 +347,7 @@ public sealed class CorralDbContext(
             e.Property(x => x.PhotoUrlsJson).HasColumnName("photo_urls_json").HasColumnType("jsonb").IsRequired();
             e.Property(x => x.Latitude).HasColumnName("latitude").HasPrecision(9, 6);
             e.Property(x => x.Longitude).HasColumnName("longitude").HasPrecision(9, 6);
+            e.Property(x => x.IsOutsideFarm).HasColumnName("is_outside_farm").HasDefaultValue(false).IsRequired();
             e.Property(x => x.AuditedAt).HasColumnName("audited_at").IsRequired();
             e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
@@ -420,6 +433,7 @@ public sealed class CorralDbContext(
             e.Property(x => x.RecordedAt).HasColumnName("recorded_at").IsRequired();
             e.Property(x => x.GpsLat).HasColumnName("gps_lat").HasPrecision(9, 6);
             e.Property(x => x.GpsLng).HasColumnName("gps_lng").HasPrecision(9, 6);
+            e.Property(x => x.IsOutsideFarm).HasColumnName("is_outside_farm").HasDefaultValue(false).IsRequired();
             e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
 
             e.HasIndex(x => new { x.FarmId, x.RecordedAt });
@@ -429,6 +443,28 @@ public sealed class CorralDbContext(
             e.HasOne<User>().WithMany().HasForeignKey(x => x.WorkerId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Animal>().WithMany().HasForeignKey(x => x.AnimalId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<Paddock>().WithMany().HasForeignKey(x => x.PaddockId).OnDelete(DeleteBehavior.SetNull);
+        });
+    }
+
+    private static void ConfigureFarmRoles(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<FarmRole>(e =>
+        {
+            e.ToTable("farm_roles");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.FarmId).HasColumnName("farm_id").IsRequired();
+            e.Property(x => x.Code).HasColumnName("code").HasMaxLength(30).IsRequired();
+            e.Property(x => x.Name).HasColumnName("name").HasMaxLength(60).IsRequired();
+            e.Property(x => x.Description).HasColumnName("description");
+            e.Property(x => x.PermissionsJson).HasColumnName("permissions_json").HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.IsSystemDefault).HasColumnName("is_system_default").HasDefaultValue(false).IsRequired();
+            e.Property(x => x.IsActive).HasColumnName("is_active").HasDefaultValue(true).IsRequired();
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
+
+            e.HasIndex(x => new { x.FarmId, x.Code }).IsUnique();
+            e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

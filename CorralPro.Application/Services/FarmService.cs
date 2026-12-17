@@ -32,6 +32,31 @@ public sealed class FarmService(
         farm.Name = request.Name.Trim();
         farm.Nickname = request.Nickname.Trim();
         farm.LogoUrl = string.IsNullOrWhiteSpace(request.LogoUrl) ? null : request.LogoUrl.Trim();
+        if (!string.IsNullOrWhiteSpace(request.CountryCode))
+        {
+            var country = LatamCountriesCatalog.Find(request.CountryCode);
+            farm.CountryCode = country?.Code ?? request.CountryCode.Trim().ToUpperInvariant();
+        }
+        if (!string.IsNullOrWhiteSpace(request.TimeZone))
+        {
+            farm.Timezone = request.TimeZone.Trim();
+        }
+        if (request.Phone is not null)
+        {
+            farm.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        }
+        if (request.CorralLat.HasValue)
+        {
+            farm.CorralLat = request.CorralLat;
+        }
+        if (request.CorralLng.HasValue)
+        {
+            farm.CorralLng = request.CorralLng;
+        }
+        if (request.AllowedRadiusMeters.HasValue && request.AllowedRadiusMeters.Value > 0)
+        {
+            farm.AllowedRadiusMeters = request.AllowedRadiusMeters.Value;
+        }
         farm.UpdatedAt = DateTime.UtcNow;
 
         farmRepository.Update(farm);

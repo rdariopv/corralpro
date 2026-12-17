@@ -8,8 +8,13 @@ public sealed record RegisterFarmRequest(
     string OwnerName,
     string Email,
     string Password,
-    string CurrencyCode = "COP",
-    string Timezone = "America/Bogota");
+    string CurrencyCode = "BOB",
+    string Timezone = "America/La_Paz",
+    string CountryCode = "BO",
+    string? Phone = null,
+    decimal? CorralLat = null,
+    decimal? CorralLng = null,
+    int AllowedRadiusMeters = 500);
 
 public sealed record LoginRequest(
     string Email,
@@ -18,7 +23,11 @@ public sealed record LoginRequest(
 public sealed record AuthUserDto(
     Guid Id,
     string FullName,
-    string Role);
+    string Role,
+    Guid? FarmRoleId = null,
+    string? FarmRoleCode = null,
+    string? FarmRoleName = null,
+    IReadOnlyDictionary<string, bool>? Permissions = null);
 
 public sealed record AuthResponseDto(
     string AccessToken,
@@ -28,7 +37,13 @@ public sealed record AuthResponseDto(
 public sealed record UpdateFarmBrandingRequest(
     string Name,
     string Nickname,
-    string? LogoUrl);
+    string? LogoUrl,
+    string? CountryCode = null,
+    string? TimeZone = null,
+    string? Phone = null,
+    decimal? CorralLat = null,
+    decimal? CorralLng = null,
+    int? AllowedRadiusMeters = null);
 
 public sealed record FarmUserDto(
     Guid Id,
@@ -37,19 +52,46 @@ public sealed record FarmUserDto(
     string? Phone,
     string Role,
     bool IsActive,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    Guid? FarmRoleId = null,
+    string? FarmRoleCode = null,
+    string? FarmRoleName = null);
 
 public sealed record CreateFarmUserRequest(
     string FullName,
     string Email,
     string? Phone,
     string Password,
-    UserRole Role);
+    UserRole Role,
+    Guid? FarmRoleId = null);
 
 public sealed record UpdateFarmUserRequest(
     string FullName,
     string? Phone,
     UserRole Role,
-    bool IsActive);
+    bool IsActive,
+    Guid? FarmRoleId = null);
 
 public sealed record ToggleUserStatusRequest(bool IsActive);
+
+public sealed record FarmRoleDto(
+    Guid Id,
+    string Code,
+    string Name,
+    string? Description,
+    IReadOnlyDictionary<string, bool> Permissions,
+    bool IsSystemDefault,
+    bool IsActive,
+    DateTime UpdatedAt);
+
+public sealed record CreateFarmRoleRequest(
+    string Code,
+    string Name,
+    string? Description,
+    IReadOnlyDictionary<string, bool> Permissions);
+
+public sealed record UpdateFarmRoleRequest(
+    string Name,
+    string? Description,
+    IReadOnlyDictionary<string, bool> Permissions,
+    bool IsActive = true);

@@ -18,6 +18,7 @@ public sealed class PaddocksService(
     IRepository<Paddock> paddockRepository,
     IRepository<PaddockMovement> movementRepository,
     IRepository<Animal> animalRepository,
+    IRepository<Farm> farmRepository,
     IOutboxWriter outboxWriter,
     IUnitOfWork unitOfWork) : IPaddocksService
 {
@@ -106,6 +107,10 @@ public sealed class PaddocksService(
         paddock.UpdatedAt = DateTime.UtcNow;
         paddockRepository.Update(paddock);
 
+        var farm = await farmRepository.GetByIdAsync(farmId, cancellationToken);
+        var isOutsideFarm = farm is not null && GeoFenceHelper.IsOutsideFarm(
+            farm.CorralLat, farm.CorralLng, farm.AllowedRadiusMeters, request.Latitude, request.Longitude);
+
         var movement = new PaddockMovement
         {
             Id = Guid.NewGuid(),
@@ -119,6 +124,7 @@ public sealed class PaddocksService(
             ForageKgSqm = request.ForageKgSqm,
             Latitude = request.Latitude,
             Longitude = request.Longitude,
+            IsOutsideFarm = isOutsideFarm,
             Notes = request.Notes,
             MovedAt = movedAt
         };

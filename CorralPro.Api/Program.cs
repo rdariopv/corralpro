@@ -131,6 +131,12 @@ using (var scope = app.Services.CreateScope())
     {
         await db.Database.MigrateAsync();
     }
+
+    if (builder.Configuration.GetValue<bool>("SEED_DEMO_DATA"))
+    {
+        var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
+        await DemoDataSeeder.SeedAsync(db, hasher);
+    }
 }
 
 app.UseCors("WebDashboard");

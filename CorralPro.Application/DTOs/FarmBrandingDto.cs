@@ -8,7 +8,13 @@ public sealed record FarmBrandingDto(
     string Nickname,
     string? LogoUrl,
     SubscriptionStatus SubscriptionStatus,
-    DateTime TrialEndsAt);
+    DateTime TrialEndsAt,
+    string CountryCode = "BO",
+    string TimeZone = "America/La_Paz",
+    string? Phone = null,
+    decimal? CorralLat = null,
+    decimal? CorralLng = null,
+    int AllowedRadiusMeters = 500);
 
 public sealed record HealthStatusDto(
     string Service,

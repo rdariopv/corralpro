@@ -11,8 +11,13 @@ public interface IAuthLookupRepository
 {
     Task<User?> FindActiveUserByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<Farm?> GetFarmByIdUnfilteredAsync(Guid farmId, CancellationToken cancellationToken = default);
+    Task<FarmRole?> GetFarmRoleByIdUnfilteredAsync(Guid farmRoleId, CancellationToken cancellationToken = default);
     Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken = default);
-    Task RegisterFarmAndOwnerAsync(Farm farm, User owner, CancellationToken cancellationToken = default);
+    Task RegisterFarmAndOwnerAsync(
+        Farm farm,
+        User owner,
+        IReadOnlyList<FarmRole>? defaultRoles = null,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IAnimalQueryRepository

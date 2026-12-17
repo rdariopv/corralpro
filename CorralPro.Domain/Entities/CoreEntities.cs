@@ -9,9 +9,14 @@ public class Farm : BaseEntity
     public string Nickname { get; set; } = string.Empty;
     public string? LogoUrl { get; set; }
     public string OwnerName { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string CountryCode { get; set; } = "BO";
     public string DefaultCostCenterCode { get; set; } = "FARM-GEN";
     public string CurrencyCode { get; set; } = "COP";
-    public string Timezone { get; set; } = "America/Bogota";
+    public string Timezone { get; set; } = "America/La_Paz";
+    public decimal? CorralLat { get; set; }
+    public decimal? CorralLng { get; set; }
+    public int AllowedRadiusMeters { get; set; } = 500;
     public DateTime TrialEndsAt { get; set; }
     public SubscriptionStatus SubscriptionStatus { get; set; } = SubscriptionStatus.Trial;
     public DateTime? SubscriptionExpiresAt { get; set; }
@@ -26,6 +31,7 @@ public class User : TenantSoftDeleteEntity
     public string? Phone { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
     public UserRole Role { get; set; } = UserRole.Milker;
+    public Guid? FarmRoleId { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -75,6 +81,7 @@ public class PaddockMovement : BaseEntity, ITenantEntity
     public decimal? ForageKgSqm { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
+    public bool IsOutsideFarm { get; set; }
     public string? Notes { get; set; }
     public DateTime MovedAt { get; set; } = DateTime.UtcNow;
 }
@@ -95,6 +102,7 @@ public class MilkingRecord : BaseEntity, ITenantEntity
     public decimal? ProteinPercent { get; set; }
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
+    public bool IsOutsideFarm { get; set; }
     public bool IsAdjusted { get; set; }
     public string? AdjustmentReason { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
@@ -145,6 +153,7 @@ public class FarmAudit : BaseEntity, ITenantEntity
     public string PhotoUrlsJson { get; set; } = "[]";
     public decimal? Latitude { get; set; }
     public decimal? Longitude { get; set; }
+    public bool IsOutsideFarm { get; set; }
     public DateTime AuditedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
@@ -196,4 +205,17 @@ public class FarmEvent : BaseEntity, ITenantEntity
     public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
     public decimal? GpsLat { get; set; }
     public decimal? GpsLng { get; set; }
+    public bool IsOutsideFarm { get; set; }
+}
+
+public class FarmRole : BaseEntity, ITenantEntity
+{
+    public Guid FarmId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public string PermissionsJson { get; set; } = "{}";
+    public bool IsSystemDefault { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

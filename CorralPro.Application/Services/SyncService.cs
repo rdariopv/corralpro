@@ -270,6 +270,10 @@ public sealed class SyncService(
             restDaysAchieved = Math.Max(0, (int)(dto.MovedAt - paddock.LastExitAt.Value).TotalDays);
         }
 
+        var farm = await farmRepository.GetByIdAsync(farmId, ct);
+        var isOutsideFarm = farm is not null && GeoFenceHelper.IsOutsideFarm(
+            farm.CorralLat, farm.CorralLng, farm.AllowedRadiusMeters, dto.Latitude, dto.Longitude);
+
         var movement = new PaddockMovement
         {
             Id = dto.Id,
@@ -283,6 +287,7 @@ public sealed class SyncService(
             ForageKgSqm = dto.ForageKgSqm,
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
+            IsOutsideFarm = isOutsideFarm,
             Notes = dto.Notes,
             MovedAt = dto.MovedAt
         };
@@ -345,6 +350,10 @@ public sealed class SyncService(
         if (animal is null)
             return new SyncBatchItemResultDto(item.QueueId, dto.Id, "Rejected", "Referenced Animal does not exist.");
 
+        var farm = await farmRepository.GetByIdAsync(farmId, ct);
+        var isOutsideFarm = farm is not null && GeoFenceHelper.IsOutsideFarm(
+            farm.CorralLat, farm.CorralLng, farm.AllowedRadiusMeters, dto.Latitude, dto.Longitude);
+
         var record = new MilkingRecord
         {
             Id = dto.Id,
@@ -361,7 +370,8 @@ public sealed class SyncService(
             FatPercent = dto.FatPercent,
             ProteinPercent = dto.ProteinPercent,
             Latitude = dto.Latitude,
-            Longitude = dto.Longitude
+            Longitude = dto.Longitude,
+            IsOutsideFarm = isOutsideFarm
         };
         await milkingRepository.AddAsync(record, ct);
 
@@ -500,6 +510,10 @@ public sealed class SyncService(
         if (!seenInBatch.Add(("FarmAudit", dto.Id)) || await auditRepository.ExistsAsync(dto.Id, ct))
             return new SyncBatchItemResultDto(item.QueueId, dto.Id, "AlreadyProcessed");
 
+        var farm = await farmRepository.GetByIdAsync(farmId, ct);
+        var isOutsideFarm = farm is not null && GeoFenceHelper.IsOutsideFarm(
+            farm.CorralLat, farm.CorralLng, farm.AllowedRadiusMeters, dto.Latitude, dto.Longitude);
+
         var audit = new FarmAudit
         {
             Id = dto.Id,
@@ -514,6 +528,7 @@ public sealed class SyncService(
             PhotoUrlsJson = string.IsNullOrWhiteSpace(dto.PhotoUrlsJson) ? "[]" : dto.PhotoUrlsJson,
             Latitude = dto.Latitude,
             Longitude = dto.Longitude,
+            IsOutsideFarm = isOutsideFarm,
             AuditedAt = dto.AuditedAt
         };
         await auditRepository.AddAsync(audit, ct);

@@ -8,6 +8,7 @@ public sealed class MappingConfig : IRegister
 {
     public void Register(TypeAdapterConfig config)
     {
-        config.NewConfig<Farm, FarmBrandingDto>();
+        config.NewConfig<Farm, FarmBrandingDto>()
+            .Map(dest => dest.TimeZone, src => src.Timezone);
     }
 }

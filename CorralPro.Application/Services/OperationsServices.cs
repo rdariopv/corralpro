@@ -29,6 +29,7 @@ public sealed class MilkingService(
     ITenantContext tenantContext,
     IRepository<MilkingRecord> milkingRepository,
     IRepository<Animal> animalRepository,
+    IRepository<Farm> farmRepository,
     IOutboxWriter outboxWriter,
     IUnitOfWork unitOfWork) : IMilkingService
 {
@@ -57,6 +58,10 @@ public sealed class MilkingService(
             ?? throw new NotFoundAppException("Animal not found.");
 
         var farmId = tenantContext.FarmId!.Value;
+        var farm = await farmRepository.GetByIdAsync(farmId, cancellationToken);
+        var isOutsideFarm = farm is not null && GeoFenceHelper.IsOutsideFarm(
+            farm.CorralLat, farm.CorralLng, farm.AllowedRadiusMeters, request.Latitude, request.Longitude);
+
         var record = new MilkingRecord
         {
             Id = Guid.NewGuid(),
@@ -73,7 +78,8 @@ public sealed class MilkingService(
             FatPercent = request.FatPercent,
             ProteinPercent = request.ProteinPercent,
             Latitude = request.Latitude,
-            Longitude = request.Longitude
+            Longitude = request.Longitude,
+            IsOutsideFarm = isOutsideFarm
         };
 
         await milkingRepository.AddAsync(record, cancellationToken);
@@ -224,6 +230,7 @@ public sealed class FeedingService(
 public sealed class AuditsService(
     ITenantContext tenantContext,
     IRepository<FarmAudit> auditRepository,
+    IRepository<Farm> farmRepository,
     IOutboxWriter outboxWriter,
     IUnitOfWork unitOfWork) : IAuditsService
 {
@@ -241,6 +248,10 @@ public sealed class AuditsService(
             throw new BadRequestAppException("ScorePercent must be between 0 and 100.");
 
         var farmId = tenantContext.FarmId!.Value;
+        var farm = await farmRepository.GetByIdAsync(farmId, cancellationToken);
+        var isOutsideFarm = farm is not null && GeoFenceHelper.IsOutsideFarm(
+            farm.CorralLat, farm.CorralLng, farm.AllowedRadiusMeters, request.Latitude, request.Longitude);
+
         var audit = new FarmAudit
         {
             Id = Guid.NewGuid(),
@@ -255,6 +266,7 @@ public sealed class AuditsService(
             PhotoUrlsJson = string.IsNullOrWhiteSpace(request.PhotoUrlsJson) ? "[]" : request.PhotoUrlsJson,
             Latitude = request.Latitude,
             Longitude = request.Longitude,
+            IsOutsideFarm = isOutsideFarm,
             AuditedAt = request.AuditedAt ?? DateTime.UtcNow
         };
 

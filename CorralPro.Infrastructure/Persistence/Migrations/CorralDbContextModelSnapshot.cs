@@ -243,6 +243,30 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int>("AllowedRadiusMeters")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(500)
+                        .HasColumnName("allowed_radius_meters");
+
+                    b.Property<decimal?>("CorralLat")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("corral_lat");
+
+                    b.Property<decimal?>("CorralLng")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("corral_lng");
+
+                    b.Property<string>("CountryCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
+                        .HasDefaultValue("BO")
+                        .HasColumnName("country_code");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -286,6 +310,11 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("owner_name");
 
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("phone");
+
                     b.Property<DateTime?>("SubscriptionExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("subscription_expires_at");
@@ -298,9 +327,11 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Timezone")
                         .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("timezone");
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasDefaultValue("America/La_Paz")
+                        .HasColumnName("time_zone");
 
                     b.Property<DateTime>("TrialEndsAt")
                         .HasColumnType("timestamp with time zone")
@@ -352,6 +383,12 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                     b.Property<string>("FindingsSummary")
                         .HasColumnType("text")
                         .HasColumnName("findings_summary");
+
+                    b.Property<bool>("IsOutsideFarm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_outside_farm");
 
                     b.Property<decimal?>("Latitude")
                         .HasPrecision(9, 6)
@@ -445,6 +482,12 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(9,6)")
                         .HasColumnName("gps_lng");
 
+                    b.Property<bool>("IsOutsideFarm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_outside_farm");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text")
                         .HasColumnName("notes");
@@ -487,6 +530,66 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                     b.HasIndex("FarmId", "EventCategory", "RecordedAt");
 
                     b.ToTable("farm_events", (string)null);
+                });
+
+            modelBuilder.Entity("CorralPro.Domain.Entities.FarmRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsSystemDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_system_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("PermissionsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("permissions_json");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("farm_roles", (string)null);
                 });
 
             modelBuilder.Entity("CorralPro.Domain.Entities.FeedingRation", b =>
@@ -685,6 +788,12 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_adjusted");
 
+                    b.Property<bool>("IsOutsideFarm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_outside_farm");
+
                     b.Property<decimal?>("Latitude")
                         .HasPrecision(9, 6)
                         .HasColumnType("numeric(9,6)")
@@ -863,6 +972,12 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("head_count");
 
+                    b.Property<bool>("IsOutsideFarm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_outside_farm");
+
                     b.Property<decimal?>("Latitude")
                         .HasPrecision(9, 6)
                         .HasColumnType("numeric(9,6)")
@@ -1022,6 +1137,10 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("farm_id");
 
+                    b.Property<Guid?>("FarmRoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_role_id");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -1055,9 +1174,13 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FarmRoleId");
+
                     b.HasIndex("FarmId", "Email")
                         .IsUnique()
                         .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("FarmId", "FarmRoleId");
 
                     b.HasIndex("FarmId", "Role");
 
@@ -1140,6 +1263,15 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                     b.HasOne("CorralPro.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("WorkerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CorralPro.Domain.Entities.FarmRole", b =>
+                {
+                    b.HasOne("CorralPro.Domain.Entities.Farm", null)
+                        .WithMany()
+                        .HasForeignKey("FarmId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -1250,6 +1382,11 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasForeignKey("FarmId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("CorralPro.Domain.Entities.FarmRole", null)
+                        .WithMany()
+                        .HasForeignKey("FarmRoleId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 #pragma warning restore 612, 618
         }
