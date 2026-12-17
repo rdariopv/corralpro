@@ -458,4 +458,58 @@ public sealed class CoreApiPhase2Tests
         Assert.Equal(AnimalStatus.Dead, deadCow.Status);
         Assert.Single(await db.IntegrationEvents.Where(e => e.EventType == "ANIMAL_DEATH").ToListAsync());
     }
+
+    [Fact]
+    public async Task Owner_Can_Create_Employee_Who_Can_Log_In_And_Be_Monitored()
+    {
+        var dbName = nameof(Owner_Can_Create_Employee_Who_Can_Log_In_And_Be_Monitored);
+        var tenant = new MutableTenantContext();
+        await using var db = CreateDbContext(dbName, tenant);
+
+        var hasher = new Pbkdf2PasswordHasher();
+        var authRepo = new AuthLookupRepository(db);
+        var authService = new AuthService(
+            authRepo,
+            hasher,
+            new JwtTokenGenerator(CreateTestConfiguration()),
+            CreateMapper());
+
+        var farmResp = await authService.RegisterFarmAsync(new RegisterFarmRequest(
+            "Hacienda El Pinar",
+            "El Pinar",
+            "Laura Dueña",
+            "laura@elpinar.com",
+            "StrongPass123!"));
+
+        tenant.FarmId = farmResp.Farm.Id;
+        tenant.UserId = farmResp.User.Id;
+        tenant.Role = "Owner";
+
+        var usersService = new UsersService(
+            tenant,
+            new EfRepository<User>(db),
+            authRepo,
+            hasher,
+            db);
+
+        var milker = await usersService.CreateAsync(new CreateFarmUserRequest(
+            "Mateo Vaquero",
+            "mateo@elpinar.com",
+            "+573001112233",
+            "Vaquero123!",
+            UserRole.Milker));
+
+        Assert.Equal("Milker", milker.Role);
+        Assert.True(milker.IsActive);
+
+        var milkerLogin = await authService.LoginAsync(new LoginRequest("mateo@elpinar.com", "Vaquero123!"));
+        Assert.Equal(farmResp.Farm.Id, milkerLogin.Farm.Id);
+        Assert.Equal("Milker", milkerLogin.User.Role);
+
+        // Non-owner/non-manager cannot create employee users
+        var milkerTenant = new MutableTenantContext { FarmId = farmResp.Farm.Id, UserId = milker.Id, Role = "Milker" };
+        var restrictedUsersService = new UsersService(milkerTenant, new EfRepository<User>(db), authRepo, hasher, db);
+        await Assert.ThrowsAsync<ForbiddenAppException>(() => restrictedUsersService.CreateAsync(new CreateFarmUserRequest(
+            "Otro", "otro@elpinar.com", null, "Password123!", UserRole.Milker)));
+    }
 }

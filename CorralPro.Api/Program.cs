@@ -37,6 +37,8 @@ builder.Services.AddScoped<IMapper, ServiceMapper>();
 builder.Services.AddScoped<IValidator<RegisterFarmRequest>, RegisterFarmRequestValidator>();
 builder.Services.AddScoped<IValidator<LoginRequest>, LoginRequestValidator>();
 builder.Services.AddScoped<IValidator<UpdateFarmBrandingRequest>, UpdateFarmBrandingRequestValidator>();
+builder.Services.AddScoped<IValidator<CreateFarmUserRequest>, CreateFarmUserRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateFarmUserRequest>, UpdateFarmUserRequestValidator>();
 builder.Services.AddInfrastructure(builder.Configuration);
 
 var jwtSecret = builder.Configuration["JWT_SECRET"]

@@ -54,6 +54,7 @@ public static class DependencyInjection
 
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IUsersService, UsersService>();
         services.AddScoped<IFarmService, FarmService>();
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<IDashboardService, DashboardService>();

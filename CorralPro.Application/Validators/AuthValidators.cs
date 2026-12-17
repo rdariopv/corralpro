@@ -35,3 +35,25 @@ public sealed class UpdateFarmBrandingRequestValidator : AbstractValidator<Updat
         RuleFor(x => x.LogoUrl).MaximumLength(500);
     }
 }
+
+public sealed class CreateFarmUserRequestValidator : AbstractValidator<CreateFarmUserRequest>
+{
+    public CreateFarmUserRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(120);
+        RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(160);
+        RuleFor(x => x.Phone).MaximumLength(30);
+        RuleFor(x => x.Password).NotEmpty().MinimumLength(8).MaximumLength(100);
+        RuleFor(x => x.Role).IsInEnum();
+    }
+}
+
+public sealed class UpdateFarmUserRequestValidator : AbstractValidator<UpdateFarmUserRequest>
+{
+    public UpdateFarmUserRequestValidator()
+    {
+        RuleFor(x => x.FullName).NotEmpty().MaximumLength(120);
+        RuleFor(x => x.Phone).MaximumLength(30);
+        RuleFor(x => x.Role).IsInEnum();
+    }
+}
