@@ -1,3 +1,4 @@
+using CorralPro.Application.Common;
 using CorralPro.Application.Interfaces;
 using CorralPro.Application.Services;
 using CorralPro.Infrastructure.Outbox;
@@ -47,16 +48,25 @@ public static class DependencyInjection
         services.AddScoped<IAuthLookupRepository, AuthLookupRepository>();
         services.AddScoped<IAnimalQueryRepository, AnimalQueryRepository>();
         services.AddScoped<IOutboxRepository, OutboxRepository>();
+        services.AddScoped<IAdminLicenseRepository, AdminLicenseRepository>();
 
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IErpEventDispatcher, LoggingErpEventDispatcher>();
+
+        var whatsAppOptions = new SupportWhatsAppOptions
+        {
+            Phone = configuration["SupportWhatsApp:Phone"] ?? "59170000000",
+            DefaultPlanPriceBob = decimal.TryParse(configuration["SupportWhatsApp:DefaultPlanPriceBob"], out var bob) ? bob : 100m
+        };
+        services.AddSingleton(whatsAppOptions);
 
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUsersService, UsersService>();
         services.AddScoped<IFarmRolesService, FarmRolesService>();
         services.AddScoped<IFarmService, FarmService>();
+        services.AddScoped<IAdminLicensesService, AdminLicensesService>();
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IAnimalsService, AnimalsService>();

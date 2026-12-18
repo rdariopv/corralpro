@@ -102,3 +102,38 @@ public sealed record PaymentStatusResponseDto(
     int TrialDaysRemaining,
     DateTime? SubscriptionExpiresAt,
     IReadOnlyList<SubscriptionPaymentDto> Payments);
+
+public sealed record SubscriptionStatusDto(
+    bool IsLocked,
+    string Status,
+    bool IsVerified,
+    string PlanType,
+    DateTime? VerifiedUntil,
+    string WhatsappUrl);
+
+public sealed record AdminFarmSummaryDto(
+    Guid Id,
+    string Name,
+    string Nickname,
+    string CountryCode,
+    string? Phone,
+    string PlanStatus,
+    string PlanType,
+    DateTime? SubscriptionEndDate,
+    bool IsLocked,
+    bool IsVerified,
+    string WhatsappUrl,
+    DateTime CreatedAt);
+
+public sealed record ConfirmAdminPaymentRequest(
+    Guid FarmId,
+    decimal AmountBob,
+    int Months,
+    string PaymentMethod,
+    string? QrCodeRef,
+    string? Notes,
+    string? PlanType = "PRO");
+
+public sealed record ConfirmAdminPaymentResponseDto(
+    AdminFarmSummaryDto Farm,
+    SubscriptionPaymentDto Payment);

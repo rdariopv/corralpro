@@ -35,3 +35,14 @@ public interface IOutboxRepository
     Task<IReadOnlyList<IntegrationEvent>> GetPendingBatchAsync(int batchSize, CancellationToken cancellationToken = default);
     Task SaveBatchChangesAsync(CancellationToken cancellationToken = default);
 }
+
+public interface IAdminLicenseRepository
+{
+    Task<IReadOnlyList<Farm>> ListAllFarmsUnfilteredAsync(CancellationToken cancellationToken = default);
+    Task<Farm?> GetFarmByIdUnfilteredAsync(Guid farmId, CancellationToken cancellationToken = default);
+    Task ConfirmPaymentTransactionAsync(
+        Farm farm,
+        SubscriptionPayment payment,
+        IntegrationEvent auditOutboxEvent,
+        CancellationToken cancellationToken = default);
+}

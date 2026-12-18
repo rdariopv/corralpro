@@ -114,6 +114,7 @@ public enum AuditStatus
 public enum PaymentStatus
 {
     Pending,
+    Paid,
     Approved,
     Rejected,
     Expired

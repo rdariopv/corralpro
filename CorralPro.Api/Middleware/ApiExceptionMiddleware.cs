@@ -12,6 +12,17 @@ public sealed class ApiExceptionMiddleware(RequestDelegate next, ILogger<ApiExce
         {
             await next(context);
         }
+        catch (PaymentRequiredAppException ex)
+        {
+            context.Response.StatusCode = ex.StatusCode;
+            context.Response.ContentType = "application/json";
+            await context.Response.WriteAsync(JsonSerializer.Serialize(new
+            {
+                code = ex.Code,
+                message = ex.Message,
+                whatsappUrl = ex.WhatsappUrl
+            }));
+        }
         catch (AppException ex)
         {
             context.Response.StatusCode = ex.StatusCode;

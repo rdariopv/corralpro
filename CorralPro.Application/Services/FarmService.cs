@@ -11,6 +11,7 @@ public interface IFarmService
 {
     Task<FarmBrandingDto> GetBrandingAsync(CancellationToken cancellationToken = default);
     Task<FarmBrandingDto> UpdateBrandingAsync(UpdateFarmBrandingRequest request, CancellationToken cancellationToken = default);
+    Task<SubscriptionStatusDto> GetSubscriptionStatusAsync(CancellationToken cancellationToken = default);
     Task EnsureActiveSubscriptionForWriteAsync(CancellationToken cancellationToken = default);
 }
 
@@ -18,7 +19,8 @@ public sealed class FarmService(
     IRepository<Farm> farmRepository,
     ITenantContext tenantContext,
     IUnitOfWork unitOfWork,
-    IMapper mapper) : IFarmService
+    IMapper mapper,
+    SupportWhatsAppOptions? whatsAppOptions = null) : IFarmService
 {
     public async Task<FarmBrandingDto> GetBrandingAsync(CancellationToken cancellationToken = default)
     {
@@ -65,40 +67,87 @@ public sealed class FarmService(
         return mapper.Map<FarmBrandingDto>(farm);
     }
 
+    public async Task<SubscriptionStatusDto> GetSubscriptionStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var farm = await GetCurrentFarmOrThrowAsync(cancellationToken);
+        return await EvaluateAndSyncStatusAsync(farm, cancellationToken);
+    }
+
     public async Task EnsureActiveSubscriptionForWriteAsync(CancellationToken cancellationToken = default)
     {
         var farm = await GetCurrentFarmOrThrowAsync(cancellationToken);
+        var status = await EvaluateAndSyncStatusAsync(farm, cancellationToken);
+        if (status.IsLocked)
+        {
+            throw new PaymentRequiredAppException(
+                "Su licencia requiere activación para continuar registrando información.",
+                "SUBSCRIPTION_REQUIRED",
+                status.WhatsappUrl);
+        }
+    }
+
+    public static string BuildWhatsAppUrl(Farm farm, SupportWhatsAppOptions? options)
+    {
+        var rawPhone = options?.Phone ?? "59170000000";
+        var digits = new string(rawPhone.Where(char.IsDigit).ToArray());
+        if (string.IsNullOrWhiteSpace(digits)) digits = "59170000000";
+
+        var message = $"Hola soporte CorralPro, deseo activar/renovar la licencia de mi finca: {farm.Name} (ID: {farm.Id}). País: {farm.CountryCode}.";
+        return $"https://wa.me/{digits}?text={Uri.EscapeDataString(message)}";
+    }
+
+    public static SubscriptionStatusDto BuildStatusSnapshot(Farm farm, SupportWhatsAppOptions? options, DateTime nowUtc)
+    {
+        var effectiveEnd = farm.SubscriptionEndDate ?? farm.SubscriptionExpiresAt;
+        var normalizedPlanStatus = string.IsNullOrWhiteSpace(farm.PlanStatus)
+            ? farm.SubscriptionStatus switch
+            {
+                SubscriptionStatus.Active => "ACTIVE",
+                SubscriptionStatus.Expired or SubscriptionStatus.Suspended => "LOCKED",
+                _ => "TRIAL"
+            }
+            : farm.PlanStatus.Trim().ToUpperInvariant();
+
+        var isExpiredTrial = normalizedPlanStatus == "TRIAL" && nowUtc > farm.TrialEndsAt;
+        var isExpiredActive = normalizedPlanStatus == "ACTIVE" && effectiveEnd.HasValue && nowUtc > effectiveEnd.Value;
+        var isLocked = normalizedPlanStatus == "LOCKED" ||
+                       farm.SubscriptionStatus is SubscriptionStatus.Expired or SubscriptionStatus.Suspended ||
+                       isExpiredTrial ||
+                       isExpiredActive;
+
+        var finalStatus = isLocked ? "LOCKED" : normalizedPlanStatus;
+        var isVerified = finalStatus == "ACTIVE" && (!effectiveEnd.HasValue || effectiveEnd.Value > nowUtc);
+        var verifiedUntil = isVerified ? effectiveEnd : null;
+
+        return new SubscriptionStatusDto(
+            isLocked,
+            finalStatus,
+            isVerified,
+            string.IsNullOrWhiteSpace(farm.PlanType) ? "FREE" : farm.PlanType,
+            verifiedUntil,
+            BuildWhatsAppUrl(farm, options));
+    }
+
+    private async Task<SubscriptionStatusDto> EvaluateAndSyncStatusAsync(Farm farm, CancellationToken cancellationToken)
+    {
         var now = DateTime.UtcNow;
+        var snapshot = BuildStatusSnapshot(farm, whatsAppOptions, now);
 
-        if (farm.SubscriptionStatus == SubscriptionStatus.Suspended)
+        if (snapshot.IsLocked &&
+            (!string.Equals(farm.PlanStatus, "LOCKED", StringComparison.OrdinalIgnoreCase) ||
+             farm.SubscriptionStatus != SubscriptionStatus.Expired))
         {
-            throw new PaymentRequiredAppException("Farm subscription is suspended. Please contact support or complete payment.");
-        }
-
-        if (farm.SubscriptionStatus == SubscriptionStatus.Expired)
-        {
-            throw new PaymentRequiredAppException("Trial or subscription has expired. Complete QR payment to resume write operations.");
-        }
-
-        if (farm.SubscriptionStatus == SubscriptionStatus.Trial && farm.TrialEndsAt < now)
-        {
-            farm.SubscriptionStatus = SubscriptionStatus.Expired;
+            farm.PlanStatus = "LOCKED";
+            if (farm.SubscriptionStatus != SubscriptionStatus.Suspended)
+            {
+                farm.SubscriptionStatus = SubscriptionStatus.Expired;
+            }
             farm.UpdatedAt = now;
             farmRepository.Update(farm);
             await unitOfWork.SaveChangesAsync(cancellationToken);
-            throw new PaymentRequiredAppException("45-day trial has ended. Complete QR payment to continue.");
         }
 
-        if (farm.SubscriptionStatus == SubscriptionStatus.Active &&
-            farm.SubscriptionExpiresAt.HasValue &&
-            farm.SubscriptionExpiresAt.Value < now)
-        {
-            farm.SubscriptionStatus = SubscriptionStatus.Expired;
-            farm.UpdatedAt = now;
-            farmRepository.Update(farm);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            throw new PaymentRequiredAppException("Subscription period expired. Complete QR payment to renew.");
-        }
+        return snapshot;
     }
 
     private async Task<Farm> GetCurrentFarmOrThrowAsync(CancellationToken cancellationToken)

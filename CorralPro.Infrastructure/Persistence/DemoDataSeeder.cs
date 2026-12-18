@@ -39,8 +39,10 @@ public static class DemoDataSeeder
             CorralLat = corralLat,
             CorralLng = corralLng,
             AllowedRadiusMeters = allowedRadiusMeters,
-            TrialEndsAt = now.AddDays(45),
+            TrialEndsAt = now.AddDays(7),
             SubscriptionStatus = SubscriptionStatus.Trial,
+            PlanStatus = "TRIAL",
+            PlanType = "FREE",
             CreatedAt = now,
             UpdatedAt = now
         };

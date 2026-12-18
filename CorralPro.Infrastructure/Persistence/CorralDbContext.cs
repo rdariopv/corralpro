@@ -106,6 +106,9 @@ public sealed class CorralDbContext(
             e.Property(x => x.TrialEndsAt).HasColumnName("trial_ends_at").IsRequired();
             e.Property(x => x.SubscriptionStatus).HasColumnName("subscription_status").HasConversion<string>().HasMaxLength(20).IsRequired();
             e.Property(x => x.SubscriptionExpiresAt).HasColumnName("subscription_expires_at");
+            e.Property(x => x.SubscriptionEndDate).HasColumnName("subscription_end_date");
+            e.Property(x => x.PlanStatus).HasColumnName("plan_status").HasMaxLength(20).HasDefaultValue("TRIAL").IsRequired();
+            e.Property(x => x.PlanType).HasColumnName("plan_type").HasMaxLength(30).HasDefaultValue("FREE").IsRequired();
             e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
             e.Property(x => x.DeletedAt).HasColumnName("deleted_at");
@@ -371,12 +374,16 @@ public sealed class CorralDbContext(
             e.Property(x => x.PlanCode).HasColumnName("plan_code").HasMaxLength(40).IsRequired();
             e.Property(x => x.Amount).HasColumnName("amount").HasPrecision(12, 2).IsRequired();
             e.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasMaxLength(3).IsRequired();
-            e.Property(x => x.PaymentMethod).HasColumnName("payment_method").HasMaxLength(20).IsRequired();
+            e.Property(x => x.PaymentMethod).HasColumnName("payment_method").HasMaxLength(30).IsRequired();
             e.Property(x => x.ReferenceCode).HasColumnName("reference_code").HasMaxLength(80).IsRequired();
             e.Property(x => x.QrPayload).HasColumnName("qr_payload").IsRequired();
             e.Property(x => x.ReceiptUrl).HasColumnName("receipt_url").HasMaxLength(500);
             e.Property(x => x.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(20).IsRequired();
             e.Property(x => x.PaidAt).HasColumnName("paid_at");
+            e.Property(x => x.PeriodStart).HasColumnName("period_start");
+            e.Property(x => x.PeriodEnd).HasColumnName("period_end");
+            e.Property(x => x.Notes).HasColumnName("notes");
+            e.Property(x => x.ApprovedBy).HasColumnName("approved_by").HasMaxLength(100);
             e.Property(x => x.VerifiedByUserId).HasColumnName("verified_by_user_id");
             e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();

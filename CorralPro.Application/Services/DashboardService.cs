@@ -57,7 +57,7 @@ public sealed class DashboardService(
         var alerts = ComputeMilkDropAlerts(animals, recentMilkings, todayMilkings, dayStart);
         var workerTrackings = BuildWorkerTrackings(users, todayMilkings, todayEvents, todayMovements);
 
-        var trialDaysRemaining = Math.Max(0, (int)Math.Ceiling((farm.TrialEndsAt - DateTime.UtcNow).TotalDays));
+        var snapshot = FarmService.BuildStatusSnapshot(farm, null, DateTime.UtcNow);
         var paddocksReadyCount = paddocks.Count(p => p.Status == PaddockStatus.Resting &&
             (!p.LastExitAt.HasValue || (DateTime.UtcNow - p.LastExitAt.Value).TotalDays >= p.TargetRestDays));
         var paddocksOccupiedCount = paddocks.Count(p => p.Status == PaddockStatus.Occupied);
@@ -65,8 +65,8 @@ public sealed class DashboardService(
 
         return new DashboardSummaryDto(
             mapper.Map<FarmBrandingDto>(farm),
-            trialDaysRemaining,
-            farm.SubscriptionStatus.ToString(),
+            0,
+            snapshot.Status,
             todayLiters,
             milkingCowsCount,
             avgLitersPerCow,

@@ -20,6 +20,9 @@ public class Farm : BaseEntity
     public DateTime TrialEndsAt { get; set; }
     public SubscriptionStatus SubscriptionStatus { get; set; } = SubscriptionStatus.Trial;
     public DateTime? SubscriptionExpiresAt { get; set; }
+    public DateTime? SubscriptionEndDate { get; set; }
+    public string PlanStatus { get; set; } = "TRIAL";
+    public string PlanType { get; set; } = "FREE";
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? DeletedAt { get; set; }
 }
@@ -170,6 +173,10 @@ public class SubscriptionPayment : BaseEntity, ITenantEntity
     public string? ReceiptUrl { get; set; }
     public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
     public DateTime? PaidAt { get; set; }
+    public DateTime? PeriodStart { get; set; }
+    public DateTime? PeriodEnd { get; set; }
+    public string? Notes { get; set; }
+    public string? ApprovedBy { get; set; }
     public Guid? VerifiedByUserId { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

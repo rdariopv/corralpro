@@ -113,6 +113,9 @@ public sealed class PaymentsService(
 
         farm.SubscriptionStatus = SubscriptionStatus.Active;
         farm.SubscriptionExpiresAt = baseDate.AddDays(durationDays);
+        farm.SubscriptionEndDate = farm.SubscriptionExpiresAt;
+        farm.PlanStatus = "ACTIVE";
+        farm.PlanType = "PRO";
         farm.UpdatedAt = now;
         farmRepository.Update(farm);
 

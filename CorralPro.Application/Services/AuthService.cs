@@ -51,8 +51,10 @@ public sealed class AuthService(
             CorralLat = request.CorralLat,
             CorralLng = request.CorralLng,
             AllowedRadiusMeters = request.AllowedRadiusMeters > 0 ? request.AllowedRadiusMeters : 500,
-            TrialEndsAt = now.AddDays(45),
+            TrialEndsAt = now.AddDays(7),
             SubscriptionStatus = SubscriptionStatus.Trial,
+            PlanStatus = "TRIAL",
+            PlanType = "FREE",
             CreatedAt = now,
             UpdatedAt = now
         };

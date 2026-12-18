@@ -57,9 +57,9 @@ public sealed class CoreApiPhase2Tests
     }
 
     [Fact]
-    public async Task RegisterFarm_Initializes_45Day_Trial_And_Issues_Jwt_With_FarmId()
+    public async Task RegisterFarm_Initializes_7Day_SilentTrial_And_Issues_Jwt_With_FarmId()
     {
-        var dbName = nameof(RegisterFarm_Initializes_45Day_Trial_And_Issues_Jwt_With_FarmId);
+        var dbName = nameof(RegisterFarm_Initializes_7Day_SilentTrial_And_Issues_Jwt_With_FarmId);
         var tenant = new MutableTenantContext();
         await using var db = CreateDbContext(dbName, tenant);
 
@@ -78,7 +78,7 @@ public sealed class CoreApiPhase2Tests
             "StrongPass123!"));
 
         Assert.Equal("Trial", response.Farm.SubscriptionStatus.ToString());
-        Assert.InRange((response.Farm.TrialEndsAt - before).TotalDays, 44.9, 45.1);
+        Assert.InRange((response.Farm.TrialEndsAt - before).TotalDays, 6.9, 7.1);
 
         var jwt = new JwtSecurityTokenHandler().ReadJwtToken(response.AccessToken);
         Assert.Equal(response.Farm.Id.ToString(), jwt.Claims.First(c => c.Type == "farm_id").Value);
@@ -566,5 +566,76 @@ public sealed class CoreApiPhase2Tests
         var audits = await db.FarmAudits.ToListAsync();
         Assert.Contains(audits, a => !a.IsOutsideFarm);
         Assert.Contains(audits, a => a.IsOutsideFarm);
+    }
+
+    [Fact]
+    public async Task SilentTrial_AutoLocks_With_WhatsAppUrl_And_AdminConfirm_Verifies_License()
+    {
+        var dbName = nameof(SilentTrial_AutoLocks_With_WhatsAppUrl_And_AdminConfirm_Verifies_License);
+        var farmId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var tenant = new MutableTenantContext { FarmId = farmId, UserId = userId, Role = "Owner" };
+        var config = new SupportWhatsAppOptions
+        {
+            Phone = "59171230000",
+            DefaultPlanPriceBob = 100m
+        };
+
+        await using var db = CreateDbContext(dbName, tenant);
+        db.Farms.Add(new Farm
+        {
+            Id = farmId,
+            Name = "Finca El Chaco",
+            Nickname = "El Chaco",
+            OwnerName = "Owner",
+            CountryCode = "BO",
+            TrialEndsAt = DateTime.UtcNow.AddDays(5),
+            SubscriptionStatus = SubscriptionStatus.Trial,
+            PlanStatus = "TRIAL",
+            PlanType = "FREE"
+        });
+        await db.SaveChangesAsync();
+
+        var farmService = new FarmService(new EfRepository<Farm>(db), tenant, db, CreateMapper(), config);
+
+        // Silent trial: not locked, not verified, verifiedUntil must be null (never leaks trial end date)
+        var trialStatus = await farmService.GetSubscriptionStatusAsync();
+        Assert.False(trialStatus.IsLocked);
+        Assert.Equal("TRIAL", trialStatus.Status);
+        Assert.False(trialStatus.IsVerified);
+        Assert.Null(trialStatus.VerifiedUntil);
+        Assert.Contains("https://wa.me/59171230000?text=", trialStatus.WhatsappUrl);
+
+        // Expire trial -> auto-locks farm and throws 402 with SUBSCRIPTION_REQUIRED + whatsappUrl
+        var farmEntity = await db.Farms.IgnoreQueryFilters().FirstAsync(f => f.Id == farmId);
+        farmEntity.TrialEndsAt = DateTime.UtcNow.AddMinutes(-5);
+        await db.SaveChangesAsync();
+
+        var ex = await Assert.ThrowsAsync<PaymentRequiredAppException>(() => farmService.EnsureActiveSubscriptionForWriteAsync());
+        Assert.Equal("SUBSCRIPTION_REQUIRED", ex.Code);
+        Assert.NotNull(ex.WhatsappUrl);
+        Assert.Contains("Finca%20El%20Chaco", ex.WhatsappUrl);
+
+        var lockedStatus = await farmService.GetSubscriptionStatusAsync();
+        Assert.True(lockedStatus.IsLocked);
+        Assert.Equal("LOCKED", lockedStatus.Status);
+
+        // Admin confirms payment -> farm becomes ACTIVE / PRO / isVerified = true
+        var adminService = new AdminLicensesService(new AdminLicenseRepository(db), config);
+        var confirm = await adminService.ConfirmPaymentAsync(
+            new ConfirmAdminPaymentRequest(farmId, 100m, 1, "WHATSAPP_QR", "QR-BOB-100", "Pago verificado"),
+            "SuperAdmin");
+
+        Assert.Equal("ACTIVE", confirm.Farm.PlanStatus);
+        Assert.True(confirm.Farm.IsVerified);
+        Assert.False(confirm.Farm.IsLocked);
+        Assert.Equal("PAID", confirm.Payment.Status);
+
+        var verifiedStatus = await farmService.GetSubscriptionStatusAsync();
+        Assert.False(verifiedStatus.IsLocked);
+        Assert.Equal("ACTIVE", verifiedStatus.Status);
+        Assert.True(verifiedStatus.IsVerified);
+        Assert.NotNull(verifiedStatus.VerifiedUntil);
+        await farmService.EnsureActiveSubscriptionForWriteAsync();
     }
 }
