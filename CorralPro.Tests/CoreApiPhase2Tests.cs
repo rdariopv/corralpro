@@ -806,4 +806,46 @@ public sealed class CoreApiPhase2Tests
         validHeaderHttp.Request.Headers["X-Admin-Key"] = "TestSuperSecretKey_2026";
         Assert.True(SuperAdminAuthHelper.IsAuthorizedSuperAdmin(new ClaimsPrincipal(), validHeaderHttp, config));
     }
+
+    [Fact]
+    public async Task UpdateAnimal_Updates_Fields_And_Enforces_UniqueEarTag_PerFarm()
+    {
+        var dbName = nameof(UpdateAnimal_Updates_Fields_And_Enforces_UniqueEarTag_PerFarm);
+        var farmId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var tenant = new MutableTenantContext { FarmId = farmId, UserId = userId, Role = "Owner" };
+        await using var db = CreateDbContext(dbName, tenant);
+
+        db.Farms.Add(new Farm { Id = farmId, Name = "Finca Edit", Nickname = "Edit", OwnerName = "Owner", TrialEndsAt = DateTime.UtcNow.AddDays(7) });
+        await db.SaveChangesAsync();
+
+        var service = new AnimalsService(
+            tenant,
+            new AnimalQueryRepository(db),
+            new EfRepository<Animal>(db),
+            new EfRepository<AnimalKardexEvent>(db),
+            new EfRepository<MilkingRecord>(db),
+            new EfRepository<FeedingRation>(db),
+            new EfRepository<PaddockMovement>(db),
+            new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
+            db);
+
+        var first = await service.CreateAsync(new CreateAnimalRequest(
+            "BO-101", "Estrella", "Girolando", AnimalSex.F, null, 450m, AnimalStage.MilkingCow, null, null, ProductiveStatus.MILKING));
+        var second = await service.CreateAsync(new CreateAnimalRequest(
+            "BO-102", "Luna", "Holstein", AnimalSex.F, null, 410m, AnimalStage.DryCow, null, null, ProductiveStatus.DRY));
+
+        var updated = await service.UpdateAsync(first.Id, new UpdateAnimalRequest(
+            "BO-101A", "Estrella Mayor", "Jersey", AnimalSex.F, new DateOnly(2023, 5, 10), 475m,
+            AnimalStage.MilkingCow, ProductiveStatus.PREGNANT, null, AnimalStatus.Active, true));
+
+        Assert.Equal("BO-101A", updated.EarTag);
+        Assert.Equal("Estrella Mayor", updated.Name);
+        Assert.Equal("Jersey", updated.Breed);
+        Assert.Equal("PREGNANT", updated.ProductiveStatus);
+        Assert.Equal(475m, updated.WeightKg);
+
+        await Assert.ThrowsAsync<ConflictAppException>(() => service.UpdateAsync(second.Id, new UpdateAnimalRequest(
+            "BO-101A", "Luna", "Holstein", AnimalSex.F, null, 410m, AnimalStage.DryCow, ProductiveStatus.DRY, null)));
+    }
 }

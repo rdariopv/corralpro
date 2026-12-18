@@ -30,6 +30,11 @@ public sealed class AnimalsController(IAnimalsService animalsService) : Controll
         return CreatedAtAction(nameof(GetKardex), new { id = created.Id }, created);
     }
 
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof(AnimalDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdateAnimalRequest request, CancellationToken cancellationToken)
+        => Ok(await animalsService.UpdateAsync(id, request, cancellationToken));
+
     [HttpPost("batch-load")]
     [ProducesResponseType(typeof(BatchLoadAnimalsResponseDto), StatusCodes.Status201Created)]
     public async Task<IActionResult> BatchLoad([FromBody] BatchLoadAnimalsRequest request, CancellationToken cancellationToken)

@@ -40,6 +40,21 @@ public sealed record CreateAnimalRequest(
     ProductiveStatus ProductiveStatus = ProductiveStatus.MILKING,
     string? BatchCode = null);
 
+public sealed record UpdateAnimalRequest(
+    string EarTag,
+    string? Name,
+    string? Breed,
+    AnimalSex Sex,
+    DateOnly? BirthDate,
+    decimal? WeightKg,
+    AnimalStage Stage,
+    ProductiveStatus ProductiveStatus,
+    Guid? CurrentPaddockId,
+    AnimalStatus Status = AnimalStatus.Active,
+    bool IsActive = true,
+    string? CostCenterCode = null,
+    string? PhotoUrl = null);
+
 public sealed record BatchLoadAnimalsRequest(
     int Quantity,
     string TagPrefix,

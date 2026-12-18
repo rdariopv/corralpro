@@ -10,6 +10,7 @@ public interface IAnimalsService
 {
     Task<IReadOnlyList<AnimalDto>> ListAsync(string? search, AnimalStage? stage, Guid? paddockId, AnimalStatus? status, CancellationToken cancellationToken = default);
     Task<AnimalDto> CreateAsync(CreateAnimalRequest request, CancellationToken cancellationToken = default);
+    Task<AnimalDto> UpdateAsync(Guid animalId, UpdateAnimalRequest request, CancellationToken cancellationToken = default);
     Task<BatchLoadAnimalsResponseDto> BatchLoadAsync(BatchLoadAnimalsRequest request, CancellationToken cancellationToken = default);
     Task<AnimalKardexResponseDto> GetKardexAsync(Guid animalId, CancellationToken cancellationToken = default);
     Task<KardexTimelineItemDto> AddKardexEventAsync(Guid animalId, CreateKardexEventRequest request, CancellationToken cancellationToken = default);
@@ -69,6 +70,57 @@ public sealed class AnimalsService(
         };
 
         await animalRepository.AddAsync(animal, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return MapAnimal(animal);
+    }
+
+    public async Task<AnimalDto> UpdateAsync(Guid animalId, UpdateAnimalRequest request, CancellationToken cancellationToken = default)
+    {
+        if (!tenantContext.HasTenant)
+            throw new UnauthorizedAppException("Authenticated farm context required.");
+
+        var earTag = (request.EarTag ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(earTag))
+            throw new BadRequestAppException("EarTag is required.");
+        if (request.WeightKg is < 0)
+            throw new BadRequestAppException("WeightKg cannot be negative.");
+
+        var animal = await animalRepository.GetByIdAsync(animalId, cancellationToken)
+            ?? throw new NotFoundAppException("Animal not found.");
+
+        if (!string.Equals(animal.EarTag, earTag, StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedTag = earTag.ToLowerInvariant();
+            var duplicates = await animalRepository.ListAsync(
+                a => a.Id != animalId && a.EarTag.ToLower() == normalizedTag,
+                cancellationToken);
+            if (duplicates.Count > 0)
+                throw new ConflictAppException($"Animal with ear tag '{earTag}' already exists in this farm.");
+        }
+
+        animal.EarTag = earTag;
+        animal.Name = string.IsNullOrWhiteSpace(request.Name) ? null : request.Name.Trim();
+        animal.Breed = string.IsNullOrWhiteSpace(request.Breed) ? null : request.Breed.Trim();
+        animal.Sex = request.Sex;
+        animal.BirthDate = request.BirthDate;
+        animal.WeightKg = request.WeightKg;
+        animal.Stage = request.Stage;
+        animal.ProductiveStatus = request.ProductiveStatus;
+        animal.CurrentPaddockId = request.CurrentPaddockId;
+        animal.Status = request.Status;
+        animal.IsActive = request.Status == AnimalStatus.Active && request.IsActive;
+        if (!string.IsNullOrWhiteSpace(request.CostCenterCode))
+        {
+            animal.CostCenterCode = request.CostCenterCode.Trim();
+        }
+        if (request.PhotoUrl is not null)
+        {
+            animal.PhotoUrl = string.IsNullOrWhiteSpace(request.PhotoUrl) ? null : request.PhotoUrl.Trim();
+        }
+        animal.UpdatedAt = DateTime.UtcNow;
+
+        animalRepository.Update(animal);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return MapAnimal(animal);
