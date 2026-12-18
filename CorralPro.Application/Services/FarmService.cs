@@ -20,7 +20,8 @@ public sealed class FarmService(
     ITenantContext tenantContext,
     IUnitOfWork unitOfWork,
     IMapper mapper,
-    SupportWhatsAppOptions? whatsAppOptions = null) : IFarmService
+    SupportWhatsAppOptions? whatsAppOptions = null,
+    ISystemSettingsService? systemSettingsService = null) : IFarmService
 {
     public async Task<FarmBrandingDto> GetBrandingAsync(CancellationToken cancellationToken = default)
     {
@@ -70,13 +71,24 @@ public sealed class FarmService(
     public async Task<SubscriptionStatusDto> GetSubscriptionStatusAsync(CancellationToken cancellationToken = default)
     {
         var farm = await GetCurrentFarmOrThrowAsync(cancellationToken);
-        return await EvaluateAndSyncStatusAsync(farm, cancellationToken);
+        var settings = systemSettingsService is not null
+            ? await systemSettingsService.GetSnapshotAsync(cancellationToken)
+            : null;
+        return await EvaluateAndSyncStatusAsync(farm, settings, cancellationToken);
     }
 
     public async Task EnsureActiveSubscriptionForWriteAsync(CancellationToken cancellationToken = default)
     {
+        var settings = systemSettingsService is not null
+            ? await systemSettingsService.GetSnapshotAsync(cancellationToken)
+            : null;
+        if (settings is { LockCheckEnabled: false })
+        {
+            return;
+        }
+
         var farm = await GetCurrentFarmOrThrowAsync(cancellationToken);
-        var status = await EvaluateAndSyncStatusAsync(farm, cancellationToken);
+        var status = await EvaluateAndSyncStatusAsync(farm, settings, cancellationToken);
         if (status.IsLocked)
         {
             throw new PaymentRequiredAppException(
@@ -86,17 +98,30 @@ public sealed class FarmService(
         }
     }
 
-    public static string BuildWhatsAppUrl(Farm farm, SupportWhatsAppOptions? options)
+    public static string BuildWhatsAppUrl(Farm farm, SupportWhatsAppOptions? options, SystemSettingsSnapshot? settings = null)
     {
-        var rawPhone = options?.Phone ?? "59169663125";
-        var digits = new string(rawPhone.Where(char.IsDigit).ToArray());
-        if (string.IsNullOrWhiteSpace(digits)) digits = "59169663125";
+        var rawPhone = !string.IsNullOrWhiteSpace(settings?.SupportWhatsappPhone)
+            ? settings.SupportWhatsappPhone
+            : options?.Phone ?? SystemSettingsDefaults.DefaultPhone;
+        var digits = SystemSettingsDefaults.NormalizePhoneDigits(rawPhone, SystemSettingsDefaults.DefaultPhone);
 
-        var message = $"Hola soporte CorralPro, deseo activar/renovar la licencia de mi finca: {farm.Name} (ID: {farm.Id}). País: {farm.CountryCode}.";
+        var template = !string.IsNullOrWhiteSpace(settings?.SupportWhatsappTemplate)
+            ? settings.SupportWhatsappTemplate
+            : SystemSettingsDefaults.DefaultTemplate;
+
+        var message = template
+            .Replace("{farmName}", farm.Name, StringComparison.OrdinalIgnoreCase)
+            .Replace("{farmId}", farm.Id.ToString(), StringComparison.OrdinalIgnoreCase)
+            .Replace("{countryCode}", farm.CountryCode, StringComparison.OrdinalIgnoreCase);
+
         return $"https://wa.me/{digits}?text={Uri.EscapeDataString(message)}";
     }
 
-    public static SubscriptionStatusDto BuildStatusSnapshot(Farm farm, SupportWhatsAppOptions? options, DateTime nowUtc)
+    public static SubscriptionStatusDto BuildStatusSnapshot(
+        Farm farm,
+        SupportWhatsAppOptions? options,
+        DateTime nowUtc,
+        SystemSettingsSnapshot? settings = null)
     {
         var effectiveEnd = farm.SubscriptionEndDate ?? farm.SubscriptionExpiresAt;
         var normalizedPlanStatus = string.IsNullOrWhiteSpace(farm.PlanStatus)
@@ -125,13 +150,16 @@ public sealed class FarmService(
             isVerified,
             string.IsNullOrWhiteSpace(farm.PlanType) ? "FREE" : farm.PlanType,
             verifiedUntil,
-            BuildWhatsAppUrl(farm, options));
+            BuildWhatsAppUrl(farm, options, settings));
     }
 
-    private async Task<SubscriptionStatusDto> EvaluateAndSyncStatusAsync(Farm farm, CancellationToken cancellationToken)
+    private async Task<SubscriptionStatusDto> EvaluateAndSyncStatusAsync(
+        Farm farm,
+        SystemSettingsSnapshot? settings,
+        CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
-        var snapshot = BuildStatusSnapshot(farm, whatsAppOptions, now);
+        var snapshot = BuildStatusSnapshot(farm, whatsAppOptions, now, settings);
 
         if (snapshot.IsLocked &&
             (!string.Equals(farm.PlanStatus, "LOCKED", StringComparison.OrdinalIgnoreCase) ||

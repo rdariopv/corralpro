@@ -48,6 +48,7 @@ public sealed class MultiTenantIsolationTests
             "paddock_movements",
             "paddocks",
             "subscription_payments",
+            "system_settings",
             "users"
         };
 

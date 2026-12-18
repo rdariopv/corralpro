@@ -49,7 +49,9 @@ public static class DependencyInjection
         services.AddScoped<IAnimalQueryRepository, AnimalQueryRepository>();
         services.AddScoped<IOutboxRepository, OutboxRepository>();
         services.AddScoped<IAdminLicenseRepository, AdminLicenseRepository>();
+        services.AddScoped<ISystemSettingsRepository, SystemSettingsRepository>();
 
+        services.AddSingleton<ISystemSettingsCache, InMemorySystemSettingsCache>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IErpEventDispatcher, LoggingErpEventDispatcher>();
@@ -61,12 +63,14 @@ public static class DependencyInjection
         };
         services.AddSingleton(whatsAppOptions);
 
+        services.AddScoped<ISystemSettingsService, SystemSettingsService>();
         services.AddScoped<IOutboxWriter, OutboxWriter>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IUsersService, UsersService>();
         services.AddScoped<IFarmRolesService, FarmRolesService>();
         services.AddScoped<IFarmService, FarmService>();
         services.AddScoped<IAdminLicensesService, AdminLicensesService>();
+        services.AddScoped<ISuperAdminService, SuperAdminService>();
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IAnimalsService, AnimalsService>();

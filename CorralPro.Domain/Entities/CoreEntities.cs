@@ -226,3 +226,16 @@ public class FarmRole : BaseEntity, ITenantEntity
     public bool IsActive { get; set; } = true;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
+
+/// <summary>
+/// Platform-wide configuration setting managed by SuperAdmin (no farm_id).
+/// </summary>
+public class SystemSetting
+{
+    public string Key { get; set; } = string.Empty;
+    public string Value { get; set; } = string.Empty;
+    public SystemSettingValueType ValueType { get; set; } = SystemSettingValueType.STRING;
+    public string Description { get; set; } = string.Empty;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+    public string? UpdatedBy { get; set; }
+}

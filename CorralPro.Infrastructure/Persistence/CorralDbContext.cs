@@ -23,6 +23,7 @@ public sealed class CorralDbContext(
     public DbSet<IntegrationEvent> IntegrationEvents => Set<IntegrationEvent>();
     public DbSet<FarmEvent> FarmEvents => Set<FarmEvent>();
     public DbSet<FarmRole> FarmRoles => Set<FarmRole>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,6 +42,7 @@ public sealed class CorralDbContext(
         ConfigureIntegrationEvents(modelBuilder);
         ConfigureFarmEvents(modelBuilder);
         ConfigureFarmRoles(modelBuilder);
+        ConfigureSystemSettings(modelBuilder);
 
         ApplyGlobalTenantFilters(modelBuilder);
     }
@@ -472,6 +474,21 @@ public sealed class CorralDbContext(
 
             e.HasIndex(x => new { x.FarmId, x.Code }).IsUnique();
             e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
+        });
+    }
+
+    private static void ConfigureSystemSettings(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SystemSetting>(e =>
+        {
+            e.ToTable("system_settings");
+            e.HasKey(x => x.Key);
+            e.Property(x => x.Key).HasColumnName("key").HasMaxLength(80).IsRequired();
+            e.Property(x => x.Value).HasColumnName("value").IsRequired();
+            e.Property(x => x.ValueType).HasColumnName("value_type").HasConversion<string>().HasMaxLength(20).HasDefaultValue(Domain.Enums.SystemSettingValueType.STRING).IsRequired();
+            e.Property(x => x.Description).HasColumnName("description").IsRequired();
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            e.Property(x => x.UpdatedBy).HasColumnName("updated_by").HasMaxLength(100);
         });
     }
 }

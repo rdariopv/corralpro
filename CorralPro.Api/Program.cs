@@ -2,7 +2,9 @@ using System.Text;
 using System.Text.Json.Serialization;
 using CorralPro.Api.Filters;
 using CorralPro.Api.Middleware;
+using CorralPro.Api.Security;
 using CorralPro.Api.Services;
+using CorralPro.Application.Common;
 using CorralPro.Application.DTOs;
 using CorralPro.Application.Interfaces;
 using CorralPro.Application.Mappings;
@@ -13,6 +15,7 @@ using FluentValidation;
 using Mapster;
 using MapsterMapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
@@ -70,7 +73,12 @@ builder.Services
         };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddSingleton<IAuthorizationHandler, SuperAdminAuthorizationHandler>();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("RequireSuperAdmin", policy =>
+        policy.AddRequirements(new SuperAdminRequirement()));
+});
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("WebDashboard", policy =>
@@ -131,6 +139,9 @@ using (var scope = app.Services.CreateScope())
     {
         await db.Database.MigrateAsync();
     }
+
+    var whatsAppOptions = scope.ServiceProvider.GetService<SupportWhatsAppOptions>();
+    await SystemSettingsSeeder.SeedDefaultsAsync(db, whatsAppOptions);
 
     if (builder.Configuration.GetValue<bool>("SEED_DEMO_DATA"))
     {

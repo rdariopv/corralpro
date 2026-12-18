@@ -1,5 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text.Json;
+using CorralPro.Api.Security;
 using CorralPro.Application.Common;
 using CorralPro.Application.DTOs;
 using CorralPro.Application.Interfaces;
@@ -13,6 +15,7 @@ using CorralPro.Infrastructure.Repositories;
 using CorralPro.Infrastructure.Security;
 using Mapster;
 using MapsterMapper;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -637,5 +640,170 @@ public sealed class CoreApiPhase2Tests
         Assert.True(verifiedStatus.IsVerified);
         Assert.NotNull(verifiedStatus.VerifiedUntil);
         await farmService.EnsureActiveSubscriptionForWriteAsync();
+    }
+
+    [Fact]
+    public async Task SuperAdmin_SystemSettings_Cache_Filters_StatusToggle_And_Payments_Work_EndToEnd()
+    {
+        var dbName = nameof(SuperAdmin_SystemSettings_Cache_Filters_StatusToggle_And_Payments_Work_EndToEnd);
+        var tenant = new MutableTenantContext { FarmId = null, UserId = Guid.NewGuid(), Role = "SuperAdmin" };
+        await using var db = CreateDbContext(dbName, tenant);
+
+        var cache = new InMemorySystemSettingsCache();
+        var settingsRepo = new SystemSettingsRepository(db);
+        var options = new SupportWhatsAppOptions { Phone = "59169663125", DefaultPlanPriceBob = 100m };
+        var settingsService = new SystemSettingsService(settingsRepo, options, cache);
+
+        // Initial defaults + cache update reflected in RegisterFarmAsync & FarmService
+        var initial = await settingsService.GetAllAsync();
+        Assert.Equal(7, initial.Count);
+
+        await settingsService.UpdateManyAsync(
+            new UpdateSystemSettingsRequest([
+                new UpdateSystemSettingItemRequest(SystemSettingKeys.DefaultTrialDays, "14"),
+                new UpdateSystemSettingItemRequest(SystemSettingKeys.ExpiringWarningDays, "5"),
+                new UpdateSystemSettingItemRequest(SystemSettingKeys.SupportWhatsappPhone, "59177778888"),
+                new UpdateSystemSettingItemRequest(SystemSettingKeys.DefaultAllowedRadiusMeters, "200")
+            ]),
+            "SuperAdmin");
+
+        var snapshotAfter = await settingsService.GetSnapshotAsync();
+        Assert.Equal(14, snapshotAfter.DefaultTrialDays);
+        Assert.Equal("59177778888", snapshotAfter.SupportWhatsappPhone);
+        Assert.Equal(200, snapshotAfter.DefaultAllowedRadiusMeters);
+
+        var authService = new AuthService(
+            new AuthLookupRepository(db),
+            new Pbkdf2PasswordHasher(),
+            new JwtTokenGenerator(CreateTestConfiguration()),
+            CreateMapper(),
+            settingsService);
+
+        var createdTrial = await authService.RegisterFarmAsync(new RegisterFarmRequest(
+            "Hacienda Beni",
+            "Beni",
+            "Carlos Rojas",
+            "carlos@beni.bo",
+            "Secure123!"));
+
+        var createdFarmEntity = await db.Farms.IgnoreQueryFilters().FirstAsync(f => f.OwnerName == "Carlos Rojas");
+        Assert.Equal(200, createdFarmEntity.AllowedRadiusMeters);
+        Assert.True((createdFarmEntity.TrialEndsAt - DateTime.UtcNow).TotalDays >= 13);
+
+        // Seed an expiring ACTIVE farm, an expired LOCKED farm, and verify SuperAdmin filtering + actions
+        var now = DateTime.UtcNow;
+        var expiringFarm = new Farm
+        {
+            Id = Guid.NewGuid(),
+            Name = "Estancia Pando",
+            Nickname = "Pando",
+            OwnerName = "Lucía Suárez",
+            Phone = "+59171112222",
+            CountryCode = "BO",
+            TrialEndsAt = now.AddDays(-10),
+            SubscriptionStatus = SubscriptionStatus.Active,
+            PlanStatus = "ACTIVE",
+            PlanType = "PRO",
+            SubscriptionEndDate = now.AddDays(3),
+            SubscriptionExpiresAt = now.AddDays(3)
+        };
+        var lockedFarm = new Farm
+        {
+            Id = Guid.NewGuid(),
+            Name = "Cabana Tarija",
+            Nickname = "Tarija",
+            OwnerName = "Mario Paz",
+            Phone = "+59173334444",
+            CountryCode = "BO",
+            TrialEndsAt = now.AddDays(-2),
+            SubscriptionStatus = SubscriptionStatus.Expired,
+            PlanStatus = "LOCKED",
+            PlanType = "FREE"
+        };
+        db.Farms.AddRange(expiringFarm, lockedFarm);
+        await db.SaveChangesAsync();
+
+        var adminRepo = new AdminLicenseRepository(db);
+        var adminService = new AdminLicensesService(adminRepo, options);
+        var superAdmin = new SuperAdminService(adminRepo, adminService, settingsService, options);
+
+        var overview = await superAdmin.GetOverviewAsync();
+        Assert.Equal(3, overview.TotalFarms);
+        Assert.Equal(1, overview.ActiveCount);
+        Assert.Equal(1, overview.ExpiringSoonCount);
+        Assert.Equal(1, overview.TrialCount);
+        Assert.Equal(1, overview.LockedCount);
+
+        var expiringList = await superAdmin.ListFarmsAsync("EXPIRING_SOON");
+        var expiringDto = Assert.Single(expiringList);
+        Assert.Equal(expiringFarm.Id, expiringDto.Id);
+        Assert.True(expiringDto.IsExpiringSoon);
+        Assert.Contains("https://wa.me/59171112222?text=", expiringDto.RenewalWhatsappUrl);
+        Assert.Contains("Estancia%20Pando", expiringDto.RenewalWhatsappUrl);
+
+        // Activate locked farm -> creates payment and shows in payments list
+        await superAdmin.ActivateFarmAsync(
+            lockedFarm.Id,
+            new ConfirmAdminPaymentRequest(lockedFarm.Id, 150m, 1, "TRANSFER", "TRF-900", "Pago mensual"),
+            "SuperAdmin");
+
+        var activeFarms = await superAdmin.ListFarmsAsync("ACTIVE");
+        Assert.Equal(2, activeFarms.Count);
+
+        var payments = await superAdmin.ListPaymentsAsync(farmId: lockedFarm.Id);
+        var payment = Assert.Single(payments);
+        Assert.Equal(150m, payment.Amount);
+        Assert.Equal("PAID", payment.Status);
+
+        // Manually lock & extend
+        var lockedAgain = await superAdmin.UpdateFarmStatusAsync(lockedFarm.Id, new UpdateFarmLicenseStatusRequest("LOCK", null, "Test"));
+        Assert.True(lockedAgain.IsLocked);
+        Assert.Equal("LOCKED", lockedAgain.PlanStatus);
+
+        var extended = await superAdmin.UpdateFarmStatusAsync(lockedFarm.Id, new UpdateFarmLicenseStatusRequest("EXTEND", 10, "Cortesía"));
+        Assert.False(extended.IsLocked);
+        Assert.True(extended.DaysRemaining >= 9);
+
+        // LOCK_CHECK_ENABLED = false disables 402 write lock
+        await settingsService.UpdateManyAsync(
+            new UpdateSystemSettingsRequest([new UpdateSystemSettingItemRequest(SystemSettingKeys.LockCheckEnabled, "false")]),
+            "SuperAdmin");
+
+        var lockedFarmAfter = await db.Farms.IgnoreQueryFilters().FirstAsync(f => f.Id == lockedFarm.Id);
+        lockedFarmAfter.PlanStatus = "LOCKED";
+        lockedFarmAfter.SubscriptionStatus = SubscriptionStatus.Suspended;
+        await db.SaveChangesAsync();
+
+        var lockedTenant = new MutableTenantContext { FarmId = lockedFarm.Id, UserId = Guid.NewGuid(), Role = "Owner" };
+        var lockedFarmService = new FarmService(new EfRepository<Farm>(db), lockedTenant, db, CreateMapper(), options, settingsService);
+        await lockedFarmService.EnsureActiveSubscriptionForWriteAsync();
+    }
+
+    [Fact]
+    public void SuperAdminAuthHelper_Blocks_Owner_And_Milker_Allows_SuperAdmin_And_AdminKey()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["SuperAdminApiKey"] = "TestSuperSecretKey_2026"
+            })
+            .Build();
+
+        var ownerUser = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Owner")], "Bearer"));
+        var milkerUser = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "Milker")], "Bearer"));
+        var superAdminUser = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, "SuperAdmin")], "Bearer"));
+
+        var noHeaderHttp = new DefaultHttpContext();
+        Assert.False(SuperAdminAuthHelper.IsAuthorizedSuperAdmin(ownerUser, noHeaderHttp, config));
+        Assert.False(SuperAdminAuthHelper.IsAuthorizedSuperAdmin(milkerUser, noHeaderHttp, config));
+        Assert.True(SuperAdminAuthHelper.IsAuthorizedSuperAdmin(superAdminUser, noHeaderHttp, config));
+
+        var wrongHeaderHttp = new DefaultHttpContext();
+        wrongHeaderHttp.Request.Headers["X-Admin-Key"] = "wrong-key";
+        Assert.False(SuperAdminAuthHelper.IsAuthorizedSuperAdmin(ownerUser, wrongHeaderHttp, config));
+
+        var validHeaderHttp = new DefaultHttpContext();
+        validHeaderHttp.Request.Headers["X-Admin-Key"] = "TestSuperSecretKey_2026";
+        Assert.True(SuperAdminAuthHelper.IsAuthorizedSuperAdmin(new ClaimsPrincipal(), validHeaderHttp, config));
     }
 }

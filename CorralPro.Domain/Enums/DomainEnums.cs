@@ -14,7 +14,17 @@ public enum UserRole
     Manager,
     Milker,
     Veterinarian,
-    Auditor
+    Auditor,
+    SuperAdmin
+}
+
+public enum SystemSettingValueType
+{
+    STRING,
+    INT,
+    DECIMAL,
+    BOOL,
+    JSON
 }
 
 public enum PaddockStatus

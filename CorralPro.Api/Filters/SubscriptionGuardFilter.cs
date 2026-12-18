@@ -30,6 +30,8 @@ public sealed class SubscriptionGuardFilter(IFarmService farmService) : IAsyncAc
             path.StartsWith("/api/catalogs", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/admin", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/admin", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/api/v1/superadmin", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/api/superadmin", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/subscription/status", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/subscription/status", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/payments", StringComparison.OrdinalIgnoreCase) ||

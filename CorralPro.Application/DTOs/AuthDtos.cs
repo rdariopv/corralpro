@@ -14,7 +14,7 @@ public sealed record RegisterFarmRequest(
     string? Phone = null,
     decimal? CorralLat = null,
     decimal? CorralLng = null,
-    int AllowedRadiusMeters = 500);
+    int? AllowedRadiusMeters = null);
 
 public sealed record LoginRequest(
     string Email,

@@ -17,7 +17,8 @@ public sealed class AuthService(
     IAuthLookupRepository authLookupRepository,
     IPasswordHasher passwordHasher,
     IJwtTokenGenerator jwtTokenGenerator,
-    IMapper mapper) : IAuthService
+    IMapper mapper,
+    ISystemSettingsService? systemSettingsService = null) : IAuthService
 {
     public async Task<AuthResponseDto> RegisterFarmAsync(RegisterFarmRequest request, CancellationToken cancellationToken = default)
     {
@@ -36,6 +37,16 @@ public sealed class AuthService(
             ? country.CurrencyCode
             : request.CurrencyCode.Trim().ToUpperInvariant();
 
+        var settings = systemSettingsService is not null
+            ? await systemSettingsService.GetSnapshotAsync(cancellationToken)
+            : null;
+        var defaultTrialDays = settings is { DefaultTrialDays: >= 1 }
+            ? settings.DefaultTrialDays
+            : SystemSettingsDefaults.DefaultTrialDays;
+        var defaultRadius = settings is { DefaultAllowedRadiusMeters: >= 1 }
+            ? settings.DefaultAllowedRadiusMeters
+            : SystemSettingsDefaults.DefaultAllowedRadiusMeters;
+
         var now = DateTime.UtcNow;
         var farmId = Guid.NewGuid();
         var farm = new Farm
@@ -50,8 +61,8 @@ public sealed class AuthService(
             Timezone = resolvedTimeZone,
             CorralLat = request.CorralLat,
             CorralLng = request.CorralLng,
-            AllowedRadiusMeters = request.AllowedRadiusMeters > 0 ? request.AllowedRadiusMeters : 500,
-            TrialEndsAt = now.AddDays(7),
+            AllowedRadiusMeters = request.AllowedRadiusMeters is > 0 ? request.AllowedRadiusMeters.Value : defaultRadius,
+            TrialEndsAt = now.AddDays(defaultTrialDays),
             SubscriptionStatus = SubscriptionStatus.Trial,
             PlanStatus = "TRIAL",
             PlanType = "FREE",
