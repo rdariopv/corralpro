@@ -56,7 +56,7 @@ public static class DependencyInjection
 
         var whatsAppOptions = new SupportWhatsAppOptions
         {
-            Phone = configuration["SupportWhatsApp:Phone"] ?? "59170000000",
+            Phone = configuration["SupportWhatsApp:Phone"] ?? "59169663125",
             DefaultPlanPriceBob = decimal.TryParse(configuration["SupportWhatsApp:DefaultPlanPriceBob"], out var bob) ? bob : 100m
         };
         services.AddSingleton(whatsAppOptions);

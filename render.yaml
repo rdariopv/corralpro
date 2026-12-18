@@ -20,7 +20,7 @@ services:
       - key: CORS_ALLOWED_ORIGINS
         value: https://corralpro-web.onrender.com,http://localhost:4200
       - key: SupportWhatsApp__Phone
-        value: "59170000000"
+        value: "59169663125"
       - key: SupportWhatsApp__DefaultPlanPriceBob
         value: "100"
       - key: SuperAdminApiKey

@@ -88,9 +88,9 @@ public sealed class FarmService(
 
     public static string BuildWhatsAppUrl(Farm farm, SupportWhatsAppOptions? options)
     {
-        var rawPhone = options?.Phone ?? "59170000000";
+        var rawPhone = options?.Phone ?? "59169663125";
         var digits = new string(rawPhone.Where(char.IsDigit).ToArray());
-        if (string.IsNullOrWhiteSpace(digits)) digits = "59170000000";
+        if (string.IsNullOrWhiteSpace(digits)) digits = "59169663125";
 
         var message = $"Hola soporte CorralPro, deseo activar/renovar la licencia de mi finca: {farm.Name} (ID: {farm.Id}). País: {farm.CountryCode}.";
         return $"https://wa.me/{digits}?text={Uri.EscapeDataString(message)}";
