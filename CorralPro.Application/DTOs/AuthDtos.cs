@@ -14,7 +14,8 @@ public sealed record RegisterFarmRequest(
     string? Phone = null,
     decimal? CorralLat = null,
     decimal? CorralLng = null,
-    int? AllowedRadiusMeters = null);
+    int? AllowedRadiusMeters = null,
+    string? PolygonGeojson = null);
 
 public sealed record LoginRequest(
     string Email,
@@ -43,7 +44,8 @@ public sealed record UpdateFarmBrandingRequest(
     string? Phone = null,
     decimal? CorralLat = null,
     decimal? CorralLng = null,
-    int? AllowedRadiusMeters = null);
+    int? AllowedRadiusMeters = null,
+    string? PolygonGeojson = null);
 
 public sealed record FarmUserDto(
     Guid Id,

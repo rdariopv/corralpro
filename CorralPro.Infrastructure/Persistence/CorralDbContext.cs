@@ -106,6 +106,7 @@ public sealed class CorralDbContext(
             e.Property(x => x.Timezone).HasColumnName("time_zone").HasMaxLength(60).HasDefaultValue("America/La_Paz").IsRequired();
             e.Property(x => x.CorralLat).HasColumnName("corral_lat").HasPrecision(9, 6);
             e.Property(x => x.CorralLng).HasColumnName("corral_lng").HasPrecision(9, 6);
+            e.Property(x => x.PolygonGeojson).HasColumnName("polygon_geojson").HasColumnType("jsonb");
             e.Property(x => x.AllowedRadiusMeters).HasColumnName("allowed_radius_meters").HasDefaultValue(500).IsRequired();
             e.Property(x => x.TrialEndsAt).HasColumnName("trial_ends_at").IsRequired();
             e.Property(x => x.SubscriptionStatus).HasColumnName("subscription_status").HasConversion<string>().HasMaxLength(20).IsRequired();

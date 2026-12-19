@@ -56,6 +56,10 @@ public sealed class FarmService(
         {
             farm.CorralLng = request.CorralLng;
         }
+        if (request.PolygonGeojson is not null)
+        {
+            farm.PolygonGeojson = string.IsNullOrWhiteSpace(request.PolygonGeojson) ? null : request.PolygonGeojson.Trim();
+        }
         if (request.AllowedRadiusMeters.HasValue && request.AllowedRadiusMeters.Value > 0)
         {
             farm.AllowedRadiusMeters = request.AllowedRadiusMeters.Value;

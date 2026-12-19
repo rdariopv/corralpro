@@ -958,4 +958,58 @@ public sealed class CoreApiPhase2Tests
         Assert.Equal("Renovating", updated.Status);
         Assert.Equal("PASTURE", updated.CostCenterCode);
     }
+
+    [Fact]
+    public async Task RegisterFarm_And_UpdateBranding_Persist_Property_PolygonGeojson()
+    {
+        var dbName = nameof(RegisterFarm_And_UpdateBranding_Persist_Property_PolygonGeojson);
+        var tenant = new MutableTenantContext();
+        await using var db = CreateDbContext(dbName, tenant);
+
+        var authService = new AuthService(
+            new AuthLookupRepository(db),
+            new Pbkdf2PasswordHasher(),
+            new JwtTokenGenerator(CreateTestConfiguration()),
+            CreateMapper());
+
+        const string fivePointPolygon = "{\"type\":\"Polygon\",\"coordinates\":[[[-63.18,-17.78],[-63.17,-17.78],[-63.165,-17.785],[-63.175,-17.79],[-63.182,-17.786],[-63.18,-17.78]]]}";
+
+        var reg = await authService.RegisterFarmAsync(new RegisterFarmRequest(
+            "Estancia Cinco Puntos",
+            "5 Puntos",
+            "Andrés Silva",
+            "andres@5puntos.bo",
+            "StrongPass123!",
+            "BOB",
+            "America/La_Paz",
+            "BO",
+            "+59170001122",
+            -17.784m,
+            -63.174m,
+            300,
+            fivePointPolygon));
+
+        Assert.Equal(fivePointPolygon, reg.Farm.PolygonGeojson);
+
+        tenant.FarmId = reg.Farm.Id;
+        tenant.UserId = reg.User.Id;
+        tenant.Role = "Owner";
+
+        var farmService = new FarmService(new EfRepository<Farm>(db), tenant, db, CreateMapper());
+        const string sixPointPolygon = "{\"type\":\"Polygon\",\"coordinates\":[[[-63.18,-17.78],[-63.17,-17.78],[-63.16,-17.785],[-63.165,-17.79],[-63.178,-17.792],[-63.182,-17.786],[-63.18,-17.78]]]}";
+        var updated = await farmService.UpdateBrandingAsync(new UpdateFarmBrandingRequest(
+            "Estancia Seis Puntos",
+            "6 Puntos",
+            null,
+            "BO",
+            "America/La_Paz",
+            "+59170001122",
+            -17.785m,
+            -63.173m,
+            350,
+            sixPointPolygon));
+
+        Assert.Equal(sixPointPolygon, updated.PolygonGeojson);
+        Assert.Equal(350, updated.AllowedRadiusMeters);
+    }
 }

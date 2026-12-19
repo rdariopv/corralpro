@@ -16,6 +16,7 @@ public class Farm : BaseEntity
     public string Timezone { get; set; } = "America/La_Paz";
     public decimal? CorralLat { get; set; }
     public decimal? CorralLng { get; set; }
+    public string? PolygonGeojson { get; set; }
     public int AllowedRadiusMeters { get; set; } = 500;
     public DateTime TrialEndsAt { get; set; }
     public SubscriptionStatus SubscriptionStatus { get; set; } = SubscriptionStatus.Trial;

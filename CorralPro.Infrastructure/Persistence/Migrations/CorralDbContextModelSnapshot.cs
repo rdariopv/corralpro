@@ -399,6 +399,10 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("FREE")
                         .HasColumnName("plan_type");
 
+                    b.Property<string>("PolygonGeojson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("polygon_geojson");
+
                     b.Property<DateTime?>("SubscriptionEndDate")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("subscription_end_date");

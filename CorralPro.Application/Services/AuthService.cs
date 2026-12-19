@@ -61,6 +61,7 @@ public sealed class AuthService(
             Timezone = resolvedTimeZone,
             CorralLat = request.CorralLat,
             CorralLng = request.CorralLng,
+            PolygonGeojson = string.IsNullOrWhiteSpace(request.PolygonGeojson) ? null : request.PolygonGeojson.Trim(),
             AllowedRadiusMeters = request.AllowedRadiusMeters is > 0 ? request.AllowedRadiusMeters.Value : defaultRadius,
             TrialEndsAt = now.AddDays(defaultTrialDays),
             SubscriptionStatus = SubscriptionStatus.Trial,

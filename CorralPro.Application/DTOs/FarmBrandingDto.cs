@@ -14,7 +14,8 @@ public sealed record FarmBrandingDto(
     string? Phone = null,
     decimal? CorralLat = null,
     decimal? CorralLng = null,
-    int AllowedRadiusMeters = 500);
+    int AllowedRadiusMeters = 500,
+    string? PolygonGeojson = null);
 
 public sealed record HealthStatusDto(
     string Service,
