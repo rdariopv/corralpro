@@ -17,6 +17,7 @@ public interface IAuthLookupRepository
         Farm farm,
         User owner,
         IReadOnlyList<FarmRole>? defaultRoles = null,
+        IReadOnlyList<AnimalType>? defaultAnimalTypes = null,
         CancellationToken cancellationToken = default);
 }
 

@@ -24,6 +24,7 @@ public sealed class CorralDbContext(
     public DbSet<FarmEvent> FarmEvents => Set<FarmEvent>();
     public DbSet<FarmRole> FarmRoles => Set<FarmRole>();
     public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<AnimalType> AnimalTypes => Set<AnimalType>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -43,6 +44,7 @@ public sealed class CorralDbContext(
         ConfigureFarmEvents(modelBuilder);
         ConfigureFarmRoles(modelBuilder);
         ConfigureSystemSettings(modelBuilder);
+        ConfigureAnimalTypes(modelBuilder);
 
         ApplyGlobalTenantFilters(modelBuilder);
     }
@@ -181,6 +183,7 @@ public sealed class CorralDbContext(
             e.Property(x => x.Id).HasColumnName("id");
             e.Property(x => x.FarmId).HasColumnName("farm_id").IsRequired();
             e.Property(x => x.CurrentPaddockId).HasColumnName("current_paddock_id");
+            e.Property(x => x.AnimalTypeId).HasColumnName("animal_type_id");
             e.Property(x => x.EarTag).HasColumnName("ear_tag").HasMaxLength(60).IsRequired();
             e.Property(x => x.Name).HasColumnName("name").HasMaxLength(100);
             e.Property(x => x.Breed).HasColumnName("breed").HasMaxLength(80);
@@ -206,6 +209,7 @@ public sealed class CorralDbContext(
             e.HasIndex(x => new { x.FarmId, x.BatchCode }).HasFilter("batch_code IS NOT NULL");
             e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Paddock>().WithMany().HasForeignKey(x => x.CurrentPaddockId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne<AnimalType>().WithMany().HasForeignKey(x => x.AnimalTypeId).OnDelete(DeleteBehavior.SetNull);
         });
     }
 
@@ -489,6 +493,28 @@ public sealed class CorralDbContext(
             e.Property(x => x.Description).HasColumnName("description").IsRequired();
             e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
             e.Property(x => x.UpdatedBy).HasColumnName("updated_by").HasMaxLength(100);
+        });
+    }
+
+    private static void ConfigureAnimalTypes(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AnimalType>(e =>
+        {
+            e.ToTable("animal_types");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).HasColumnName("id");
+            e.Property(x => x.FarmId).HasColumnName("farm_id").IsRequired();
+            e.Property(x => x.Code).HasColumnName("code").HasMaxLength(40).IsRequired();
+            e.Property(x => x.Name).HasColumnName("name").HasMaxLength(60).IsRequired();
+            e.Property(x => x.DefaultStage).HasColumnName("default_stage").HasConversion<string>().HasMaxLength(30).IsRequired();
+            e.Property(x => x.DefaultSex).HasColumnName("default_sex").HasConversion<string>().HasMaxLength(1);
+            e.Property(x => x.IsSystemDefault).HasColumnName("is_system_default").HasDefaultValue(false).IsRequired();
+            e.Property(x => x.IsActive).HasColumnName("is_active").HasDefaultValue(true).IsRequired();
+            e.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+            e.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
+
+            e.HasIndex(x => new { x.FarmId, x.Code }).IsUnique();
+            e.HasOne<Farm>().WithMany().HasForeignKey(x => x.FarmId).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

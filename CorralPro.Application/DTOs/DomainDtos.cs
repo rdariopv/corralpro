@@ -38,7 +38,8 @@ public sealed record CreateAnimalRequest(
     Guid? CurrentPaddockId,
     string? CostCenterCode,
     ProductiveStatus ProductiveStatus = ProductiveStatus.MILKING,
-    string? BatchCode = null);
+    string? BatchCode = null,
+    Guid? AnimalTypeId = null);
 
 public sealed record UpdateAnimalRequest(
     string EarTag,
@@ -53,7 +54,8 @@ public sealed record UpdateAnimalRequest(
     AnimalStatus Status = AnimalStatus.Active,
     bool IsActive = true,
     string? CostCenterCode = null,
-    string? PhotoUrl = null);
+    string? PhotoUrl = null,
+    Guid? AnimalTypeId = null);
 
 public sealed record BatchLoadAnimalsRequest(
     int Quantity,
@@ -66,7 +68,8 @@ public sealed record BatchLoadAnimalsRequest(
     int EstimatedAgeMonths,
     decimal? AverageWeightKg,
     Guid? PaddockId,
-    string? CostCenterCode = null);
+    string? CostCenterCode = null,
+    Guid? AnimalTypeId = null);
 
 public sealed record BatchLoadAnimalsResponseDto(
     string BatchCode,
@@ -91,7 +94,31 @@ public sealed record AnimalDto(
     string Status,
     string CostCenterCode,
     string? PhotoUrl,
+    DateTime UpdatedAt,
+    Guid? AnimalTypeId = null,
+    string? AnimalTypeName = null);
+
+public sealed record AnimalTypeDto(
+    Guid Id,
+    string Code,
+    string Name,
+    string DefaultStage,
+    string? DefaultSex,
+    bool IsSystemDefault,
+    bool IsActive,
     DateTime UpdatedAt);
+
+public sealed record CreateAnimalTypeRequest(
+    string Name,
+    AnimalStage DefaultStage,
+    AnimalSex? DefaultSex = null,
+    string? Code = null);
+
+public sealed record UpdateAnimalTypeRequest(
+    string Name,
+    AnimalStage DefaultStage,
+    AnimalSex? DefaultSex = null,
+    bool IsActive = true);
 
 public sealed record CreateKardexEventRequest(
     KardexEventType EventType,
@@ -129,6 +156,16 @@ public sealed record CreatePaddockRequest(
     int TargetRestDays,
     string? CostCenterCode,
     string? PolygonGeojson);
+
+public sealed record UpdatePaddockRequest(
+    string Code,
+    string Name,
+    decimal AreaHectares,
+    string? ForageType,
+    int TargetRestDays,
+    PaddockStatus Status = PaddockStatus.Resting,
+    string? CostCenterCode = null,
+    string? PolygonGeojson = null);
 
 public sealed record PaddockDto(
     Guid Id,

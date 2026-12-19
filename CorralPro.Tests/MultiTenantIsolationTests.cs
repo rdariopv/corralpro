@@ -37,6 +37,7 @@ public sealed class MultiTenantIsolationTests
         var expectedTables = new[]
         {
             "animal_kardex_events",
+            "animal_types",
             "animals",
             "farm_audits",
             "farm_events",

@@ -25,7 +25,8 @@ public sealed class AnimalsService(
     IRepository<FeedingRation> feedingRepository,
     IRepository<PaddockMovement> movementRepository,
     IOutboxWriter outboxWriter,
-    IUnitOfWork unitOfWork) : IAnimalsService
+    IUnitOfWork unitOfWork,
+    IRepository<AnimalType>? animalTypeRepository = null) : IAnimalsService
 {
     public async Task<IReadOnlyList<AnimalDto>> ListAsync(
         string? search,
@@ -35,7 +36,8 @@ public sealed class AnimalsService(
         CancellationToken cancellationToken = default)
     {
         var animals = await animalQueryRepository.SearchAsync(search, stage, paddockId, status, cancellationToken);
-        return animals.Select(MapAnimal).ToList();
+        var typeNames = await LoadAnimalTypeNamesAsync(cancellationToken);
+        return animals.Select(a => MapAnimal(a, ResolveTypeName(a.AnimalTypeId, typeNames))).ToList();
     }
 
     public async Task<AnimalDto> CreateAsync(CreateAnimalRequest request, CancellationToken cancellationToken = default)
@@ -50,11 +52,13 @@ public sealed class AnimalsService(
             throw new ConflictAppException($"Animal with ear tag '{request.EarTag}' already exists in this farm.");
         }
 
+        var animalType = await ResolveAnimalTypeAsync(request.AnimalTypeId, cancellationToken);
         var animal = new Animal
         {
             Id = Guid.NewGuid(),
             FarmId = farmId,
             CurrentPaddockId = request.CurrentPaddockId,
+            AnimalTypeId = animalType?.Id ?? request.AnimalTypeId,
             EarTag = request.EarTag.Trim(),
             Name = request.Name?.Trim(),
             Breed = request.Breed?.Trim(),
@@ -72,13 +76,15 @@ public sealed class AnimalsService(
         await animalRepository.AddAsync(animal, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return MapAnimal(animal);
+        return MapAnimal(animal, animalType?.Name);
     }
 
     public async Task<AnimalDto> UpdateAsync(Guid animalId, UpdateAnimalRequest request, CancellationToken cancellationToken = default)
     {
         if (!tenantContext.HasTenant)
             throw new UnauthorizedAppException("Authenticated farm context required.");
+        if (!string.Equals(tenantContext.Role, UserRole.Owner.ToString(), StringComparison.OrdinalIgnoreCase))
+            throw new ForbiddenAppException("Solo el dueño (Owner) de la finca puede editar la información de los animales.");
 
         var earTag = (request.EarTag ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(earTag))
@@ -99,6 +105,8 @@ public sealed class AnimalsService(
                 throw new ConflictAppException($"Animal with ear tag '{earTag}' already exists in this farm.");
         }
 
+        var animalType = await ResolveAnimalTypeAsync(request.AnimalTypeId, cancellationToken);
+
         animal.EarTag = earTag;
         animal.Name = string.IsNullOrWhiteSpace(request.Name) ? null : request.Name.Trim();
         animal.Breed = string.IsNullOrWhiteSpace(request.Breed) ? null : request.Breed.Trim();
@@ -108,6 +116,7 @@ public sealed class AnimalsService(
         animal.Stage = request.Stage;
         animal.ProductiveStatus = request.ProductiveStatus;
         animal.CurrentPaddockId = request.CurrentPaddockId;
+        animal.AnimalTypeId = request.AnimalTypeId.HasValue ? (animalType?.Id ?? request.AnimalTypeId) : null;
         animal.Status = request.Status;
         animal.IsActive = request.Status == AnimalStatus.Active && request.IsActive;
         if (!string.IsNullOrWhiteSpace(request.CostCenterCode))
@@ -123,7 +132,7 @@ public sealed class AnimalsService(
         animalRepository.Update(animal);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return MapAnimal(animal);
+        return MapAnimal(animal, animalType?.Name);
     }
 
     public async Task<BatchLoadAnimalsResponseDto> BatchLoadAsync(BatchLoadAnimalsRequest request, CancellationToken cancellationToken = default)
@@ -156,6 +165,7 @@ public sealed class AnimalsService(
             throw new ConflictAppException($"One or more generated ear tags already exist in this farm: {duplicates}");
         }
 
+        var animalType = await ResolveAnimalTypeAsync(request.AnimalTypeId, cancellationToken);
         var createdAnimals = new List<Animal>(request.Quantity);
         foreach (var earTag in generatedTags)
         {
@@ -164,6 +174,7 @@ public sealed class AnimalsService(
                 Id = Guid.NewGuid(),
                 FarmId = farmId,
                 CurrentPaddockId = request.PaddockId,
+                AnimalTypeId = animalType?.Id ?? request.AnimalTypeId,
                 EarTag = earTag,
                 Breed = request.Breed?.Trim(),
                 Sex = sex,
@@ -196,7 +207,8 @@ public sealed class AnimalsService(
                 productiveStatus = request.ProductiveStatus.ToString(),
                 breed = request.Breed?.Trim(),
                 averageWeightKg = request.AverageWeightKg,
-                paddockId = request.PaddockId
+                paddockId = request.PaddockId,
+                animalTypeId = request.AnimalTypeId
             },
             DateTime.UtcNow,
             cancellationToken);
@@ -206,13 +218,15 @@ public sealed class AnimalsService(
         return new BatchLoadAnimalsResponseDto(
             batchCode,
             createdAnimals.Count,
-            createdAnimals.Select(MapAnimal).ToList());
+            createdAnimals.Select(a => MapAnimal(a, animalType?.Name)).ToList());
     }
 
     public async Task<AnimalKardexResponseDto> GetKardexAsync(Guid animalId, CancellationToken cancellationToken = default)
     {
         var animal = await animalRepository.GetByIdAsync(animalId, cancellationToken)
             ?? throw new NotFoundAppException("Animal not found.");
+
+        var animalType = await ResolveAnimalTypeAsync(animal.AnimalTypeId, cancellationToken);
 
         var kardexEvents = await kardexRepository.ListAsync(k => k.AnimalId == animalId, cancellationToken);
         var milkings = await milkingRepository.ListAsync(m => m.AnimalId == animalId, cancellationToken);
@@ -238,7 +252,7 @@ public sealed class AnimalsService(
             mv.Notes, mv.ForageKgSqm, "kg/m2", 0m, null, mv.MovedAt)));
 
         var ordered = timeline.OrderByDescending(t => t.OccurredAt).ToList();
-        return new AnimalKardexResponseDto(MapAnimal(animal), ordered);
+        return new AnimalKardexResponseDto(MapAnimal(animal, animalType?.Name), ordered);
     }
 
     public async Task<KardexTimelineItemDto> AddKardexEventAsync(Guid animalId, CreateKardexEventRequest request, CancellationToken cancellationToken = default)
@@ -318,17 +332,44 @@ public sealed class AnimalsService(
 
     private static AnimalStage ParseGroupType(string groupType) => groupType.Trim().ToUpperInvariant() switch
     {
-        "MILK_COW" or "MILKINGCOW" => AnimalStage.MilkingCow,
-        "DRY_COW" or "DRYCOW" => AnimalStage.DryCow,
-        "CALF" => AnimalStage.Calf,
-        "HEIFER" => AnimalStage.Heifer,
-        "BULL" => AnimalStage.Bull,
+        "MILK_COW" or "MILKINGCOW" or "DAIRY_COW" or "TAMBERA" => AnimalStage.MilkingCow,
+        "DRY_COW" or "DRYCOW" or "VACA_SECA" => AnimalStage.DryCow,
+        "COW" or "VACA" => AnimalStage.Cow,
+        "CALF" or "TERNERO" => AnimalStage.Calf,
+        "HEIFER" or "VAQUILLA" => AnimalStage.Heifer,
+        "BULL" or "TORO" => AnimalStage.Bull,
+        "YOUNG_BULL" or "YOUNGBULL" or "TORILLO" => AnimalStage.YoungBull,
+        "SHEEP" or "OVEJO" => AnimalStage.Sheep,
         _ => throw new BadRequestAppException($"Unsupported groupType '{groupType}'.")
     };
 
-    internal static AnimalDto MapAnimal(Animal a) => new(
+    private async Task<AnimalType?> ResolveAnimalTypeAsync(Guid? animalTypeId, CancellationToken cancellationToken)
+    {
+        if (!animalTypeId.HasValue || animalTypeRepository is null)
+            return null;
+
+        return await animalTypeRepository.GetByIdAsync(animalTypeId.Value, cancellationToken)
+            ?? throw new BadRequestAppException("Selected animal type does not exist in this farm.");
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, string>> LoadAnimalTypeNamesAsync(CancellationToken cancellationToken)
+    {
+        if (animalTypeRepository is null)
+            return new Dictionary<Guid, string>();
+
+        var types = await animalTypeRepository.ListAsync(null, cancellationToken);
+        return types.ToDictionary(t => t.Id, t => t.Name);
+    }
+
+    private static string? ResolveTypeName(Guid? animalTypeId, IReadOnlyDictionary<Guid, string> map)
+        => animalTypeId.HasValue && map.TryGetValue(animalTypeId.Value, out var name) ? name : null;
+
+    internal static AnimalDto MapAnimal(Animal a) => MapAnimal(a, null);
+
+    internal static AnimalDto MapAnimal(Animal a, string? animalTypeName) => new(
         a.Id, a.CurrentPaddockId, a.EarTag, a.Name, a.Breed, a.Sex.ToString(),
         a.BirthDate, a.WeightKg, a.Stage.ToString(), a.ProductiveStatus.ToString(),
         a.BatchCode, a.BirthCount, a.LastBirthDate, a.IsActive,
-        a.Status.ToString(), a.CostCenterCode, a.PhotoUrl, a.UpdatedAt);
+        a.Status.ToString(), a.CostCenterCode, a.PhotoUrl, a.UpdatedAt,
+        a.AnimalTypeId, animalTypeName);
 }

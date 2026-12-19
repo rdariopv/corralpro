@@ -29,6 +29,10 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("AnimalTypeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("animal_type_id");
+
                     b.Property<string>("BatchCode")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
@@ -134,6 +138,8 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AnimalTypeId");
+
                     b.HasIndex("CurrentPaddockId");
 
                     b.HasIndex("FarmId", "BatchCode")
@@ -234,6 +240,68 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                     b.HasIndex("FarmId", "AnimalId", "OccurredAt");
 
                     b.ToTable("animal_kardex_events", (string)null);
+                });
+
+            modelBuilder.Entity("CorralPro.Domain.Entities.AnimalType", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("code");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DefaultSex")
+                        .HasMaxLength(1)
+                        .HasColumnType("character varying(1)")
+                        .HasColumnName("default_sex");
+
+                    b.Property<string>("DefaultStage")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("default_stage");
+
+                    b.Property<Guid>("FarmId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("farm_id");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsSystemDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_system_default");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FarmId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("animal_types", (string)null);
                 });
 
             modelBuilder.Entity("CorralPro.Domain.Entities.Farm", b =>
@@ -1265,6 +1333,11 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("CorralPro.Domain.Entities.Animal", b =>
                 {
+                    b.HasOne("CorralPro.Domain.Entities.AnimalType", null)
+                        .WithMany()
+                        .HasForeignKey("AnimalTypeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("CorralPro.Domain.Entities.Paddock", null)
                         .WithMany()
                         .HasForeignKey("CurrentPaddockId")
@@ -1294,6 +1367,15 @@ namespace CorralPro.Infrastructure.Persistence.Migrations
                     b.HasOne("CorralPro.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CorralPro.Domain.Entities.AnimalType", b =>
+                {
+                    b.HasOne("CorralPro.Domain.Entities.Farm", null)
+                        .WithMany()
+                        .HasForeignKey("FarmId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

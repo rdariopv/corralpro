@@ -10,6 +10,7 @@ public interface IPaddocksService
 {
     Task<IReadOnlyList<PaddockDto>> ListAsync(CancellationToken cancellationToken = default);
     Task<PaddockDto> CreateAsync(CreatePaddockRequest request, CancellationToken cancellationToken = default);
+    Task<PaddockDto> UpdateAsync(Guid paddockId, UpdatePaddockRequest request, CancellationToken cancellationToken = default);
     Task<MovePaddockResponseDto> MoveAsync(Guid paddockId, MovePaddockRequest request, CancellationToken cancellationToken = default);
 }
 
@@ -27,16 +28,7 @@ public sealed class PaddocksService(
         var paddocks = await paddockRepository.ListAsync(null, cancellationToken);
         var now = DateTime.UtcNow;
 
-        return paddocks.Select(p =>
-        {
-            var restDays = p.Status == PaddockStatus.Resting && p.LastExitAt.HasValue
-                ? Math.Max(0, (int)(now - p.LastExitAt.Value).TotalDays)
-                : 0;
-            return new PaddockDto(
-                p.Id, p.Code, p.Name, p.AreaHectares, p.ForageType, p.TargetRestDays,
-                restDays, p.Status.ToString(), p.CostCenterCode, p.PolygonGeojson,
-                p.LastEntryAt, p.LastExitAt);
-        }).ToList();
+        return paddocks.Select(p => MapPaddock(p, now)).ToList();
     }
 
     public async Task<PaddockDto> CreateAsync(CreatePaddockRequest request, CancellationToken cancellationToken = default)
@@ -69,10 +61,56 @@ public sealed class PaddocksService(
         await paddockRepository.AddAsync(paddock, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return new PaddockDto(
-            paddock.Id, paddock.Code, paddock.Name, paddock.AreaHectares, paddock.ForageType,
-            paddock.TargetRestDays, 0, paddock.Status.ToString(), paddock.CostCenterCode,
-            paddock.PolygonGeojson, paddock.LastEntryAt, paddock.LastExitAt);
+        return MapPaddock(paddock, DateTime.UtcNow);
+    }
+
+    public async Task<PaddockDto> UpdateAsync(Guid paddockId, UpdatePaddockRequest request, CancellationToken cancellationToken = default)
+    {
+        if (!tenantContext.HasTenant)
+            throw new UnauthorizedAppException("Authenticated farm context required.");
+        if (!string.Equals(tenantContext.Role, UserRole.Owner.ToString(), StringComparison.OrdinalIgnoreCase))
+            throw new ForbiddenAppException("Solo el dueño (Owner) de la finca puede editar la información de los potreros.");
+
+        var code = (request.Code ?? string.Empty).Trim().ToUpperInvariant();
+        var name = (request.Name ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(code))
+            throw new BadRequestAppException("Paddock code is required.");
+        if (string.IsNullOrWhiteSpace(name))
+            throw new BadRequestAppException("Paddock name is required.");
+        if (request.AreaHectares <= 0)
+            throw new BadRequestAppException("AreaHectares must be greater than zero.");
+        if (request.TargetRestDays <= 0)
+            throw new BadRequestAppException("TargetRestDays must be greater than zero.");
+
+        var paddock = await paddockRepository.GetByIdAsync(paddockId, cancellationToken)
+            ?? throw new NotFoundAppException("Paddock not found.");
+
+        if (!string.Equals(paddock.Code, code, StringComparison.OrdinalIgnoreCase))
+        {
+            var duplicates = await paddockRepository.ListAsync(
+                p => p.Id != paddockId && p.Code == code,
+                cancellationToken);
+            if (duplicates.Count > 0)
+                throw new ConflictAppException($"Paddock with code '{code}' already exists.");
+        }
+
+        paddock.Code = code;
+        paddock.Name = name;
+        paddock.AreaHectares = request.AreaHectares;
+        paddock.ForageType = string.IsNullOrWhiteSpace(request.ForageType) ? null : request.ForageType.Trim();
+        paddock.TargetRestDays = request.TargetRestDays;
+        paddock.Status = request.Status;
+        if (!string.IsNullOrWhiteSpace(request.CostCenterCode))
+        {
+            paddock.CostCenterCode = request.CostCenterCode.Trim();
+        }
+        paddock.PolygonGeojson = string.IsNullOrWhiteSpace(request.PolygonGeojson) ? null : request.PolygonGeojson.Trim();
+        paddock.UpdatedAt = DateTime.UtcNow;
+
+        paddockRepository.Update(paddock);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return MapPaddock(paddock, DateTime.UtcNow);
     }
 
     public async Task<MovePaddockResponseDto> MoveAsync(Guid paddockId, MovePaddockRequest request, CancellationToken cancellationToken = default)
@@ -168,5 +206,16 @@ public sealed class PaddocksService(
             restDaysAchieved,
             earlyEntryWarning,
             paddock.Status.ToString());
+    }
+
+    private static PaddockDto MapPaddock(Paddock p, DateTime now)
+    {
+        var restDays = p.Status == PaddockStatus.Resting && p.LastExitAt.HasValue
+            ? Math.Max(0, (int)(now - p.LastExitAt.Value).TotalDays)
+            : 0;
+        return new PaddockDto(
+            p.Id, p.Code, p.Name, p.AreaHectares, p.ForageType, p.TargetRestDays,
+            restDays, p.Status.ToString(), p.CostCenterCode, p.PolygonGeojson,
+            p.LastEntryAt, p.LastExitAt);
     }
 }

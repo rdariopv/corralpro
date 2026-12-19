@@ -48,6 +48,8 @@ public static class DemoDataSeeder
         };
 
         var defaultRoles = DefaultFarmRolesCatalog.CreateDefaultsForFarm(farmId, now);
+        var defaultAnimalTypes = DefaultAnimalTypesCatalog.CreateDefaultsForFarm(farmId, now);
+        var tamberaType = defaultAnimalTypes.First(t => t.Code == "TAMBERA");
         var ownerRole = defaultRoles.First(r => r.Code == "OWNER");
         var milkerRole = defaultRoles.First(r => r.Code == "MILKER");
         var vetRole = defaultRoles.First(r => r.Code == "VETERINARIAN");
@@ -117,6 +119,7 @@ public static class DemoDataSeeder
             Id = Guid.NewGuid(),
             FarmId = farmId,
             CurrentPaddockId = paddockNorte.Id,
+            AnimalTypeId = tamberaType.Id,
             EarTag = "BO-001",
             Name = "Estrella",
             Breed = "Girolando",
@@ -206,6 +209,7 @@ public static class DemoDataSeeder
         {
             await dbContext.Farms.AddAsync(farm, cancellationToken);
             await dbContext.FarmRoles.AddRangeAsync(defaultRoles, cancellationToken);
+            await dbContext.AnimalTypes.AddRangeAsync(defaultAnimalTypes, cancellationToken);
             await dbContext.Users.AddRangeAsync([owner, milker, vet], cancellationToken);
             await dbContext.Paddocks.AddAsync(paddockNorte, cancellationToken);
             await dbContext.Animals.AddAsync(cow1, cancellationToken);
@@ -226,6 +230,7 @@ public static class DemoDataSeeder
 
             await dbContext.Farms.AddAsync(farm, cancellationToken);
             await dbContext.FarmRoles.AddRangeAsync(defaultRoles, cancellationToken);
+            await dbContext.AnimalTypes.AddRangeAsync(defaultAnimalTypes, cancellationToken);
             await dbContext.Users.AddRangeAsync([owner, milker, vet], cancellationToken);
             await dbContext.Paddocks.AddAsync(paddockNorte, cancellationToken);
             await dbContext.Animals.AddAsync(cow1, cancellationToken);

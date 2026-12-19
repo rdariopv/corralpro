@@ -835,6 +835,12 @@ public sealed class CoreApiPhase2Tests
         var second = await service.CreateAsync(new CreateAnimalRequest(
             "BO-102", "Luna", "Holstein", AnimalSex.F, null, 410m, AnimalStage.DryCow, null, null, ProductiveStatus.DRY));
 
+        // Non-Owner cannot edit animals
+        tenant.Role = "Milker";
+        await Assert.ThrowsAsync<ForbiddenAppException>(() => service.UpdateAsync(first.Id, new UpdateAnimalRequest(
+            "BO-101", "Estrella", "Girolando", AnimalSex.F, null, 450m, AnimalStage.MilkingCow, ProductiveStatus.MILKING, null)));
+
+        tenant.Role = "Owner";
         var updated = await service.UpdateAsync(first.Id, new UpdateAnimalRequest(
             "BO-101A", "Estrella Mayor", "Jersey", AnimalSex.F, new DateOnly(2023, 5, 10), 475m,
             AnimalStage.MilkingCow, ProductiveStatus.PREGNANT, null, AnimalStatus.Active, true));
@@ -847,5 +853,109 @@ public sealed class CoreApiPhase2Tests
 
         await Assert.ThrowsAsync<ConflictAppException>(() => service.UpdateAsync(second.Id, new UpdateAnimalRequest(
             "BO-101A", "Luna", "Holstein", AnimalSex.F, null, 410m, AnimalStage.DryCow, ProductiveStatus.DRY, null)));
+    }
+
+    [Fact]
+    public async Task AnimalTypesCatalog_Seeds_Defaults_Allows_Custom_Inventory_And_Links_Animals()
+    {
+        var dbName = nameof(AnimalTypesCatalog_Seeds_Defaults_Allows_Custom_Inventory_And_Links_Animals);
+        var farmId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var tenant = new MutableTenantContext { FarmId = farmId, UserId = userId, Role = "Owner" };
+        await using var db = CreateDbContext(dbName, tenant);
+
+        db.Farms.Add(new Farm { Id = farmId, Name = "Finca Inventario", Nickname = "Inv", OwnerName = "Owner", TrialEndsAt = DateTime.UtcNow.AddDays(7) });
+        await db.SaveChangesAsync();
+
+        var typesRepo = new EfRepository<AnimalType>(db);
+        var animalsRepo = new EfRepository<Animal>(db);
+        var typesService = new AnimalTypesService(tenant, typesRepo, animalsRepo, db);
+
+        var defaults = await typesService.ListAsync();
+        Assert.Equal(8, defaults.Count);
+        Assert.Contains(defaults, t => t.Code == "VACA");
+        Assert.Contains(defaults, t => t.Code == "TORO");
+        Assert.Contains(defaults, t => t.Code == "TORILLO" && t.DefaultStage == "YoungBull");
+        Assert.Contains(defaults, t => t.Code == "TERNERO");
+        Assert.Contains(defaults, t => t.Code == "VAQUILLA");
+        Assert.Contains(defaults, t => t.Code == "TAMBERA" && t.DefaultStage == "MilkingCow");
+        Assert.Contains(defaults, t => t.Code == "OVEJO" && t.DefaultStage == "Sheep");
+
+        var custom = await typesService.CreateAsync(new CreateAnimalTypeRequest("Buey de Trabajo", AnimalStage.Bull, AnimalSex.M));
+        Assert.Equal("BUEY_DE_TRABAJO", custom.Code);
+
+        var animalsService = new AnimalsService(
+            tenant,
+            new AnimalQueryRepository(db),
+            animalsRepo,
+            new EfRepository<AnimalKardexEvent>(db),
+            new EfRepository<MilkingRecord>(db),
+            new EfRepository<FeedingRation>(db),
+            new EfRepository<PaddockMovement>(db),
+            new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
+            db,
+            typesRepo);
+
+        var torillo = await animalsService.CreateAsync(new CreateAnimalRequest(
+            "TOR-001", "Pampa", "Nelore", AnimalSex.M, null, 280m, AnimalStage.YoungBull, null, null,
+            ProductiveStatus.GROWING, null, defaults.First(t => t.Code == "TORILLO").Id));
+
+        Assert.Equal("Torillo", torillo.AnimalTypeName);
+        Assert.Equal("YoungBull", torillo.Stage);
+
+        var ovejoBatch = await animalsService.BatchLoadAsync(new BatchLoadAnimalsRequest(
+            3, "OVE", 1, "FEMALE", "OVEJO", ProductiveStatus.GROWING, "Dorper", 8, 35m, null,
+            null, defaults.First(t => t.Code == "OVEJO").Id));
+
+        Assert.Equal(3, ovejoBatch.CreatedCount);
+        Assert.All(ovejoBatch.Animals, a => Assert.Equal("Sheep", a.Stage));
+        Assert.All(ovejoBatch.Animals, a => Assert.Equal("Ovejo", a.AnimalTypeName));
+    }
+
+    [Fact]
+    public async Task UpdatePaddock_Allows_Only_Owner_And_Updates_Fields()
+    {
+        var dbName = nameof(UpdatePaddock_Allows_Only_Owner_And_Updates_Fields);
+        var farmId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var tenant = new MutableTenantContext { FarmId = farmId, UserId = userId, Role = "Owner" };
+        await using var db = CreateDbContext(dbName, tenant);
+
+        db.Farms.Add(new Farm { Id = farmId, Name = "Finca Potreros", Nickname = "Pot", OwnerName = "Owner", TrialEndsAt = DateTime.UtcNow.AddDays(7) });
+        await db.SaveChangesAsync();
+
+        var service = new PaddocksService(
+            tenant,
+            new EfRepository<Paddock>(db),
+            new EfRepository<PaddockMovement>(db),
+            new EfRepository<Animal>(db),
+            new EfRepository<Farm>(db),
+            new OutboxWriter(new EfRepository<IntegrationEvent>(db)),
+            db);
+
+        var created = await service.CreateAsync(new CreatePaddockRequest(
+            "P-01", "Potrero Sur", 3.5m, "Brachiaria", 28, "GRAZING", null));
+
+        // Non-Owner (Milker / Manager) must be forbidden
+        tenant.Role = "Milker";
+        await Assert.ThrowsAsync<ForbiddenAppException>(() => service.UpdateAsync(created.Id, new UpdatePaddockRequest(
+            "P-01", "Potrero Editado", 4.0m, "Kikuyo", 30)));
+
+        tenant.Role = "Manager";
+        await Assert.ThrowsAsync<ForbiddenAppException>(() => service.UpdateAsync(created.Id, new UpdatePaddockRequest(
+            "P-01", "Potrero Editado", 4.0m, "Kikuyo", 30)));
+
+        // Owner updates successfully
+        tenant.Role = "Owner";
+        var updated = await service.UpdateAsync(created.Id, new UpdatePaddockRequest(
+            "p-01a", "Potrero Sur Renovado", 5.2m, "Kikuyo", 35, PaddockStatus.Renovating, "PASTURE", "{\"type\":\"Point\",\"coordinates\":[-63.1,-17.7]}"));
+
+        Assert.Equal("P-01A", updated.Code);
+        Assert.Equal("Potrero Sur Renovado", updated.Name);
+        Assert.Equal(5.2m, updated.AreaHectares);
+        Assert.Equal("Kikuyo", updated.ForageType);
+        Assert.Equal(35, updated.TargetRestDays);
+        Assert.Equal("Renovating", updated.Status);
+        Assert.Equal("PASTURE", updated.CostCenterCode);
     }
 }

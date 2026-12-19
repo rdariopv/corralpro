@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IAnimalsService, AnimalsService>();
+        services.AddScoped<IAnimalTypesService, AnimalTypesService>();
         services.AddScoped<IFarmEventsService, FarmEventsService>();
         services.AddScoped<IPaddocksService, PaddocksService>();
         services.AddScoped<IMilkingService, MilkingService>();

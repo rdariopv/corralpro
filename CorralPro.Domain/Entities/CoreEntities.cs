@@ -55,6 +55,7 @@ public class Paddock : TenantSoftDeleteEntity
 public class Animal : TenantSoftDeleteEntity
 {
     public Guid? CurrentPaddockId { get; set; }
+    public Guid? AnimalTypeId { get; set; }
     public string EarTag { get; set; } = string.Empty;
     public string? Name { get; set; }
     public string? Breed { get; set; }
@@ -238,4 +239,16 @@ public class SystemSetting
     public string Description { get; set; } = string.Empty;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
     public string? UpdatedBy { get; set; }
+}
+
+public class AnimalType : BaseEntity, ITenantEntity
+{
+    public Guid FarmId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public AnimalStage DefaultStage { get; set; } = AnimalStage.Cow;
+    public AnimalSex? DefaultSex { get; set; }
+    public bool IsSystemDefault { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

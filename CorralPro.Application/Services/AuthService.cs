@@ -71,6 +71,7 @@ public sealed class AuthService(
         };
 
         var defaultRoles = DefaultFarmRolesCatalog.CreateDefaultsForFarm(farmId, now);
+        var defaultAnimalTypes = DefaultAnimalTypesCatalog.CreateDefaultsForFarm(farmId, now);
         var ownerRole = defaultRoles.First(r => r.Code == "OWNER");
 
         var owner = new User
@@ -88,7 +89,7 @@ public sealed class AuthService(
             UpdatedAt = now
         };
 
-        await authLookupRepository.RegisterFarmAndOwnerAsync(farm, owner, defaultRoles, cancellationToken);
+        await authLookupRepository.RegisterFarmAndOwnerAsync(farm, owner, defaultRoles, defaultAnimalTypes, cancellationToken);
 
         var token = jwtTokenGenerator.GenerateToken(owner.Id, farm.Id, owner.Email, owner.Role.ToString());
         return new AuthResponseDto(

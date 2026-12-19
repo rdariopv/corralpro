@@ -46,7 +46,10 @@ public enum AnimalStage
     Heifer,
     MilkingCow,
     DryCow,
-    Bull
+    Bull,
+    Cow,
+    YoungBull,
+    Sheep
 }
 
 public enum AnimalStatus

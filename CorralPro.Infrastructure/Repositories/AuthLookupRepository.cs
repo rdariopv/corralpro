@@ -34,6 +34,7 @@ public sealed class AuthLookupRepository(CorralDbContext dbContext) : IAuthLooku
         Farm farm,
         User owner,
         IReadOnlyList<FarmRole>? defaultRoles = null,
+        IReadOnlyList<AnimalType>? defaultAnimalTypes = null,
         CancellationToken cancellationToken = default)
     {
         if (!dbContext.Database.IsRelational())
@@ -42,6 +43,10 @@ public sealed class AuthLookupRepository(CorralDbContext dbContext) : IAuthLooku
             if (defaultRoles is { Count: > 0 })
             {
                 await dbContext.FarmRoles.AddRangeAsync(defaultRoles, cancellationToken);
+            }
+            if (defaultAnimalTypes is { Count: > 0 })
+            {
+                await dbContext.AnimalTypes.AddRangeAsync(defaultAnimalTypes, cancellationToken);
             }
             await dbContext.Users.AddAsync(owner, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);
@@ -61,6 +66,10 @@ public sealed class AuthLookupRepository(CorralDbContext dbContext) : IAuthLooku
             if (defaultRoles is { Count: > 0 })
             {
                 await dbContext.FarmRoles.AddRangeAsync(defaultRoles, cancellationToken);
+            }
+            if (defaultAnimalTypes is { Count: > 0 })
+            {
+                await dbContext.AnimalTypes.AddRangeAsync(defaultAnimalTypes, cancellationToken);
             }
             await dbContext.Users.AddAsync(owner, cancellationToken);
             await dbContext.SaveChangesAsync(cancellationToken);

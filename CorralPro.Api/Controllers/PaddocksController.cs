@@ -8,6 +8,7 @@ namespace CorralPro.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/v1/paddocks")]
+[Route("api/paddocks")]
 public sealed class PaddocksController(IPaddocksService paddocksService) : ControllerBase
 {
     [HttpGet]
@@ -22,6 +23,11 @@ public sealed class PaddocksController(IPaddocksService paddocksService) : Contr
         var created = await paddocksService.CreateAsync(request, cancellationToken);
         return Created(string.Empty, created);
     }
+
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType(typeof(PaddockDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Update(Guid id, [FromBody] UpdatePaddockRequest request, CancellationToken cancellationToken)
+        => Ok(await paddocksService.UpdateAsync(id, request, cancellationToken));
 
     [HttpPost("{id:guid}/move")]
     [ProducesResponseType(typeof(MovePaddockResponseDto), StatusCodes.Status200OK)]
